@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voicereg"
+version = "0.1.0"
+description = "Cross-session speaker recognition with minimal frozen encoders"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scipy",
+    "scikit-learn",
+    "soundfile",
+    "librosa",
+    "torch",
+    "torchaudio",
+    "speechbrain",
+    "matplotlib",
+    "tqdm",
+    "typer",
+    "thop",
+    "pyyaml",
+    "psutil",
+    "huggingface_hub",
+    "modelscope",
+    "silero-vad==6.3",   # its weights are in the package; keep equal to vad.SILERO_VERSION
+    "onnxruntime",
+]
+# wespeaker (not on PyPI) and 3D-Speaker (no setup.py) are installed at
+# pinned commits by scripts/install_encoders.sh, outside this list.
+
+[project.optional-dependencies]
+dev = ["pytest"]
+notebook = ["pandas", "ipykernel", "nbformat", "nbclient"]
+
+[project.scripts]
+voicereg = "voicereg.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = ["real_vad: runs the real Silero VAD instead of the stub"]
