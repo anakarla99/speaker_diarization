@@ -1,9 +1,10 @@
-"""Ground truth beyond the roster: automatic labels and human listening.
+"""Looking up and listening: for a human, never for the pipeline.
 
-Most ground truth comes from the roster (evaluate.py). This module adds:
+Nothing here feeds clustering, the registry, linking, the threshold or the
+scores, which use no voice-to-person label. What is written is for reading:
 
-  auto   label voices by their nearest hand-tagged reference segment
-  pairs  let a human settle the links that evaluate.py found ambiguous
+  auto   find the voices nearest to somebody's reference clip
+  pairs  let a human listen to the links evaluate.py found ambiguous
 
 References are optional, for everyone or for some people:
   references/<code>/<any name>.wav   cut from session audio, not enrolment

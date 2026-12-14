@@ -4,7 +4,7 @@
 audio:
   sessions_dir: data/raw/pilot      # class session recordings (local only)
   enrolment_dir: data/raw/enrolment    # enrolment clips (local only)
-  voxceleb_dir: data/raw/voxceleb      # VoxCeleb subset for threshold tuning
+  voxceleb_dir: data/raw/voxceleb      # optional VoxCeleb subset; not used by the pipeline
   sample_rate: 16000
 
 window:
@@ -21,8 +21,7 @@ encoders:                              # names from voicereg.encoders.REGISTRY; 
   - ecapa1024
   - resnet34-vox                       # training-data control for resnet34
 
-references_dir: references             # hand-tagged segments, references/<code>/*.wav (local only)
-labels_dir: labels                     # Audacity label tracks, labels/<session_id>.txt (local only)
+references_dir: references             # lookup clips for `verify auto`, <code>/*.wav (local only); no pipeline input
 results_dir: results/pilot
 
 models_dir: data/models                # downloaded pretrained weights (local only)
@@ -30,7 +29,7 @@ models_dir: data/models                # downloaded pretrained weights (local on
 cache_dir: results/cache               # embeddings extracted once, read by every experiment
 
 matching:
-  threshold: null                      # tuned on VoxCeleb + earliest sessions; do not set by hand
+  threshold: null                      # tuned on the bootstrap split (earliest sessions); do not set by hand
 
 registry:
   path: data/registry/registry.json

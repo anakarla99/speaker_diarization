@@ -20,9 +20,7 @@ from voicereg.extract import SessionEmbeddings, WindowParams, cache_key, cache_p
 from voicereg.ingest import (
     ModuleRoster,
     Roster,
-    Segment,
     SessionMeta,
-    load_label_track,
     make_splits,
 )
 from voicereg.roles import SessionInput, link_sessions
@@ -55,8 +53,8 @@ def voices(seed: int = 0) -> dict[str, np.ndarray]:
     return {p: rng.standard_normal(DIM) / np.sqrt(DIM) for p in people}
 
 
-def speak(meta: SessionMeta, noise: float = 0.5) -> tuple[SessionEmbeddings, SessionEmbeddings, list[Segment]]:
-    """(3 s windows, 1 s windows, tags). The professor has two turns, each
+def speak(meta: SessionMeta, noise: float = 0.5) -> tuple[SessionEmbeddings, SessionEmbeddings]:
+    """(3 s windows, 1 s windows). The professor has two turns, each
     student one; nobody overlaps."""
     rng = np.random.default_rng(int(meta.session_id[1:]) * 10 + ord(meta.module_id))
     (professor,) = ROSTER.professors_of(meta.module_id)
@@ -74,21 +72,20 @@ def speak(meta: SessionMeta, noise: float = 0.5) -> tuple[SessionEmbeddings, Ses
     short = SessionEmbeddings(meta.session_id, embed([of_window[i // 3] for i in range(len(short_starts))],
                                                      2 * noise),
                               short_starts, short_starts + 1, 0.0, "cpu", True)
-    tags = [Segment(i * TURN * 1.5 + 1, (i + 1) * TURN * 1.5, p) for i, p in enumerate(turns)]
-    return long, short, tags
+    return long, short
 
 
 def make_sessions(metas=DEV, noise: float = 0.5):
-    sessions, truth = [], {}
+    sessions = []
     for m in metas:
-        long, short, truth[m.session_id] = speak(m, noise)
+        long, short = speak(m, noise)
         sessions.append(ex.encode(m, long, {1.0: short}))
-    return sessions, truth
+    return sessions
 
 
-def run(sessions, truth, **kwargs):
+def run(sessions, **kwargs):
     kwargs = {"tune_ids": TUNE, "scored_ids": SCORED, "thresholds": np.arange(0.2, 1.0, 0.1), **kwargs}
-    return ex.run_cells("enc", sessions, ROSTER, truth, **kwargs)
+    return ex.run_cells("enc", sessions, ROSTER, **kwargs)
 
 
 # --------------------------------------------------------------------------
@@ -97,16 +94,14 @@ def run(sessions, truth, **kwargs):
 
 
 def test_walk_is_chronological_whatever_order_sessions_arrive_in():
-    sessions, truth = make_sessions()
-    assert run(sessions[::-1], truth, caps=[3.0]) == run(sessions, truth, caps=[3.0])
+    sessions = make_sessions()
+    assert run(sessions[::-1], caps=[3.0]) == run(sessions, caps=[3.0])
 
 
 def test_later_sessions_change_nothing_about_earlier_ones():
-    sessions, truth = make_sessions()
+    sessions = make_sessions()
     walk = ex.in_date_order(sessions)
     history = [SessionInput(s.meta.session_id, s.meta.module_id, s.centroids) for s in walk]
-    names = [ex.name_voices(s, truth[s.meta.session_id]) for s in walk]
-    ids = [h.session_id for h in history]
     cut = 7
     # Replace the future with everybody else's voices.
     rng = np.random.default_rng(9)
@@ -117,36 +112,25 @@ def test_later_sessions_change_nothing_about_earlier_ones():
         a = link_sessions(history, threshold=0.6, use_cohort=use_cohort, relink=False)
         b = link_sessions(history[:cut] + future, threshold=0.6, use_cohort=use_cohort, relink=False)
         assert [r.codes for r in a.records[:cut]] == [r.codes for r in b.records[:cut]]
-        x = ex.verification_trials(history, names, ids[:cut], use_cohort)
-        y = ex.verification_trials(history[:cut] + future, names, ids[:cut], use_cohort)
-        z = ex.verification_trials(history[:cut], names[:cut], ids[:cut], use_cohort)
-        np.testing.assert_array_equal(x.scores, y.scores)
-        np.testing.assert_array_equal(x.scores, z.scores)
 
 
 def test_experiments_never_relink(monkeypatch):
     def forbidden(*a, **k):
         raise AssertionError("re-linking rewrites the past")
     monkeypatch.setattr("voicereg.roles.relink_history", forbidden)
-    run(*make_sessions(), caps=[None])
-
-
-def test_first_session_has_nobody_to_be_compared_with():
-    c = Centroid(np.eye(4)[0], 1, 1.0, "A1")
-    trials = ex.verification_trials([SessionInput("A1", "A", (c, c))], [("P001", "S001")], {"A1"}, False)
-    assert trials.scores.size == 0
+    run(make_sessions(), caps=[None])
 
 
 def test_a_session_cannot_tune_and_be_scored():
-    sessions, truth = make_sessions()
+    sessions = make_sessions()
     with pytest.raises(ValueError, match="cannot both"):
-        run(sessions, truth, tune_ids=TUNE | SCORED)
+        run(sessions, tune_ids=TUNE | SCORED)
 
 
 def test_unplanned_sessions_are_refused():
-    sessions, truth = make_sessions(METAS)  # the final split slipped in
+    sessions = make_sessions(METAS)  # the final split slipped in
     with pytest.raises(ValueError, match="exactly"):
-        run(sessions, truth)
+        run(sessions)
 
 
 # --------------------------------------------------------------------------
@@ -155,38 +139,18 @@ def test_unplanned_sessions_are_refused():
 
 
 def test_grid_has_one_row_per_cell_and_clean_voices_score_perfectly():
-    rows = run(*make_sessions(noise=0.1))
+    rows = run(make_sessions(noise=0.1))
     assert [(r["length_cap_s"], r["cohort_prior"]) for r in rows] == [
         (c, p) for c in ("1", "3", "10", "30", "full") for p in ("off", "on")]
     for r in rows:
-        assert r["eer"] == 0 and r["people_found_rate"] == 1
-        assert r["collision_rate_tagged"] == 0
-        assert r["role_accuracy"] == 1 and r["n_roles_judged"] == 3
-        assert r["n_sessions_scored"] == 3 and r["n_voices_judged"] == 9
-    full = rows[-2]
-    assert full["accuracy"] == full["precision"] == full["recall"] == 1.0
+        assert r["max_collisions"] == 1 and r["n_sessions_scored"] == 3
+    assert rows[-2]["mean_jaccard_all_people"] == 1 and rows[-2]["n_identities"] == 6
 
 
-def test_without_tags_only_the_roster_metrics_are_filled():
-    sessions, _ = make_sessions()
-    for r in run(sessions, {}, caps=[None]):
-        assert np.isnan(r["eer"]) and np.isnan(r["eer_low"])
-        assert r["accuracy"] is r["precision"] is r["recall"] is r["people_found_rate"] is None
-        assert r["mean_jaccard_all_people"] > 0.5
-
-
-def test_cohort_prior_restricts_the_people_compared():
-    def voice(i, sid):
-        return Centroid(np.eye(4)[i], 1, 1.0, sid)
-    history = [SessionInput("A1", "A", (voice(0, "A1"), voice(1, "A1"))),
-               SessionInput("B1", "B", (voice(2, "B1"),)),
-               SessionInput("A2", "A", (voice(0, "A2"),))]
-    names = [("S001", "S002"), ("S003",), ("S001",)]
-    def compared(use_cohort, sid):
-        return ex.verification_trials(history, names, {sid}, use_cohort).claimed.tolist()
-    assert compared(False, "A2") == ["S001", "S002", "S003"]
-    assert compared(True, "A2") == ["S001", "S002"]
-    assert compared(True, "B1") == ["S001", "S002"]  # a new module has no cohort yet
+def test_rows_hold_nothing_that_would_need_a_voice_label():
+    (row, _) = run(make_sessions(), caps=[None])
+    assert not {"eer", "accuracy", "precision", "recall", "role_accuracy"} & set(row)
+    assert all(v is not None for v in row.values())
 
 
 # --------------------------------------------------------------------------
@@ -208,7 +172,7 @@ def test_select_windows_respects_the_budget_and_takes_the_middle_of_the_longest_
 
 
 def test_caps_change_vectors_but_not_talk_time_and_full_is_untouched():
-    (session, *_), _ = make_sessions()
+    session, *_ = make_sessions()
     assert ex.capped_centroids(session, None) is session.centroids
     for cap, n in ((1.0, 1), (3.0, 1), (10.0, 5)):
         capped = ex.capped_centroids(session, cap)
@@ -218,7 +182,7 @@ def test_caps_change_vectors_but_not_talk_time_and_full_is_untouched():
 
 
 def test_one_second_cap_uses_a_short_window_inside_the_long_one():
-    (session, *_), _ = make_sessions()
+    session, *_ = make_sessions()
     c = ex.capped_centroids(session, 1.0)[0]
     s, w = session.short[1.0], session.windows
     i = int(np.argmax(s.embeddings @ c.vector))
@@ -227,96 +191,14 @@ def test_one_second_cap_uses_a_short_window_inside_the_long_one():
 
 
 # --------------------------------------------------------------------------
-# Truth
+# Roles and headcount
 # --------------------------------------------------------------------------
 
 
-def test_voices_are_named_by_time():
-    (session, *_), truth = make_sessions()
-    assert ex.name_voices(session, truth["A1"]) == ("P001", "S001", "S002")
-    assert ex.name_voices(session, []) == (None, None, None)
-    assert ex.name_voices(session, [Segment(0, 2.9, "P001")])[0] is None  # too little tagged
-    torn = [Segment(2, 7, "P001"), Segment(7, 12, "S001")]
-    assert ex.name_voices(session, torn)[0] is None  # nobody has more than half
-
-
-def test_label_track(tmp_path):
-    p = tmp_path / "A1.txt"
-    p.write_text("0.0\t4.5\tP001\n\\\t100\t200\n5,25\t9,5\t S001 \n\n", encoding="utf-8")
-    assert load_label_track(p) == [Segment(0, 4.5, "P001"), Segment(5.25, 9.5, "S001")]
-    for bad in ("1.0\t1.0\tS001", "0\t1", "x\t1\tS001"):
-        p.write_text(bad, encoding="utf-8")
-        with pytest.raises(ValueError, match="line 1"):
-            load_label_track(p)
-    p.write_text("0\t1\tJane Doe", encoding="utf-8")
-    with pytest.raises(ValueError) as err:
-        load_label_track(p)
-    assert "Jane" not in str(err.value)
-
-
-def test_tagging_somebody_outside_the_roster_is_an_error(tmp_path):
-    (tmp_path / "A1.txt").write_text("0\t9\tS003", encoding="utf-8")
-    with pytest.raises(ValueError, match="not on the roster"):
-        ex.load_truth(tmp_path, METAS, ROSTER)
-
-
-# --------------------------------------------------------------------------
-# EER and decisions
-# --------------------------------------------------------------------------
-
-
-def test_equal_error_rate():
-    def eer(genuine, impostor):
-        scores = np.array([*genuine, *impostor], dtype=float)
-        return ex.equal_error_rate(scores, np.arange(len(scores)) < len(genuine))
-    assert eer([0.8, 0.9], [0.1, 0.2]) == 0
-    assert eer([0.1, 0.2], [0.8, 0.9]) == 1
-    assert eer([0.3, 0.6, 0.8, 0.9], [0.1, 0.2, 0.4, 0.7]) == pytest.approx(0.25)
-    assert eer([0.5] * 5, [0.5] * 3) == pytest.approx(0.5)
-    assert np.isnan(eer([0.5], []))
-
-
-def test_eer_matches_the_theory_for_two_normals():
-    from scipy.stats import norm
-    rng = np.random.default_rng(0)
-    scores = np.concatenate([rng.normal(2, 1, 40_000), rng.normal(0, 1, 40_000)])
-    assert ex.equal_error_rate(scores, np.arange(80_000) < 40_000) == pytest.approx(norm.cdf(-1), abs=0.004)
-
-
-def test_eer_interval_contains_the_estimate():
-    sessions, truth = make_sessions(noise=1.6)
-    (r, _) = run(sessions, truth, caps=[1.0])
-    assert 0 < r["eer"] < 1 and r["eer_low"] <= r["eer"] <= r["eer_high"]
-
-
-def test_decisions_are_judged_by_what_was_known_then():
-    from voicereg.registry import Registry
-    from voicereg.roles import LinkRun, SessionRecord
-
-    def record(sid, *codes):
-        return SessionRecord(sid, "A", (), codes)
-    records = (record("A1", "U001", "U002"), record("A2", "U001", "U002", "U003", "U004"),
-               record("A3", "U003", "U005"))
-    names = [("P001", "S001"), ("P001", "P001", "S001", "S002"), ("S001", None)]
-    m = ex.decision_metrics(LinkRun(Registry(), records), names, {"A2"})
-    # right link, wrong link, missed S001, S002 rightly new
-    assert m["n_voices_judged"] == 4 and m["accuracy"] == 0.5
-    assert m["precision"] == 0.5 and m["recall"] == pytest.approx(1 / 3)
-    assert m["collision_rate_tagged"] == 0.25  # U002
-    assert m["fragmentation_rate_tagged"] == pytest.approx(2 / 3)  # P001, S001
-
-
-# --------------------------------------------------------------------------
-# Without any tags
-# --------------------------------------------------------------------------
-
-
-def test_role_and_headcount_columns_need_no_tags():
-    sessions, _ = make_sessions()
-    rows = run(sessions, {}, caps=[3.0, None])
+def test_role_and_headcount_columns():
+    rows = run(make_sessions(), caps=[3.0, None])
     assert len(rows) == 4
     for r in rows:
-        assert r["role_accuracy"] is None and r["people_found_rate"] is None
         assert r["professor_accuracy_roster"] == 1 and r["professor_modules_verifiable"] == 3
         assert r["headcount_within_bound"] == 1
 
@@ -337,10 +219,94 @@ def test_professor_accuracy_is_empty_when_nothing_is_verifiable():
     # S009 takes only module A, so attendance cannot tell them from P001.
     alone = Roster({**ROSTER.modules, "A": ModuleRoster(("P001",), frozenset({"S001", "S009"}))},
                    ROSTER.session_modules)
-    sessions, _ = make_sessions([m for m in DEV if m.module_id == "A"])
+    sessions = make_sessions([m for m in DEV if m.module_id == "A"])
     history = [SessionInput(s.meta.session_id, "A", s.centroids) for s in ex.in_date_order(sessions)]
     m = ex.label_free_metrics(link_sessions(history, threshold=0.6, relink=False), alone, {"A4"})
     assert m["professor_accuracy_roster"] is None and m["professor_modules_verifiable"] == 0
+
+
+# --------------------------------------------------------------------------
+# Collision budget
+# --------------------------------------------------------------------------
+
+
+def test_each_cap_and_cohort_is_swept_once_whatever_the_budgets(monkeypatch):
+    sessions = make_sessions()
+    swept, linked = [], []
+    sweep, link = ex.threshold_sweep, ex.link_sessions
+    monkeypatch.setattr(ex, "threshold_sweep", lambda *a, **k: swept.append(k) or sweep(*a, **k))
+    monkeypatch.setattr(ex, "link_sessions", lambda *a, **k: linked.append(k) or link(*a, **k))
+    for budgets in ((0,), (0, 1, 2, 3)):
+        swept.clear(), linked.clear()
+        rows = run(sessions, caps=[3.0, None], max_collisions=budgets)
+        assert len(swept) == 4  # 2 caps x 2 cohort settings
+        assert len(rows) == len(linked) == 4 * len(budgets)
+        assert [r["max_collisions"] for r in rows] == [*budgets] * 4
+
+
+def test_budget_one_is_the_default_and_matches_a_separate_computation():
+    sessions = make_sessions(noise=2.5)  # noisy enough for budgets to matter
+    thresholds = np.arange(0, 1, 0.05)
+    rows = run(sessions, caps=[3.0], thresholds=thresholds, max_collisions=(0, 1, 2, 3))
+    default = run(sessions, caps=[3.0], thresholds=thresholds)
+    assert [r for r in rows if r["max_collisions"] == 1] == default
+    assert len({r["threshold"] for r in rows if r["cohort_prior"] == "off"}) == 4
+
+    history = [SessionInput(s.meta.session_id, s.meta.module_id, ex.capped_centroids(s, 3.0))
+               for s in ex.in_date_order(sessions)]
+    tuning = [h for h in history if h.session_id in TUNE]
+    for r, use_cohort in zip(default, (False, True), strict=True):
+        points = ex.threshold_sweep(tuning, ROSTER, thresholds, use_cohort=use_cohort)
+        assert r["threshold"] == ex.choose_threshold(points, max_collisions=1)
+        alone = link_sessions(history, threshold=r["threshold"], use_cohort=use_cohort, relink=False,
+                              professor_counts=ROSTER.professor_counts())
+        expected = ex.roster_metrics(alone, ROSTER)
+        assert {k: r[k] for k in expected} == expected
+
+
+def test_rows_keep_tuning_and_scored_collisions_apart():
+    rows = run(make_sessions(noise=2.5), caps=[3.0], thresholds=np.arange(0, 1, 0.05),
+               max_collisions=(0, 2))
+    assert [(r["n_collisions_suspected_tuning"], r["n_collisions_suspected_scored"],
+             r["n_collisions_suspected"], r["n_collisions_detected"])
+            for r in rows if r["cohort_prior"] == "off"] == [(0, 0, 0, 0), (2, 1, 3, 3)]
+
+
+def test_scored_collisions_are_those_a_scored_session_proves():
+    from voicereg.registry import Registry
+    from voicereg.roles import LinkRun, SessionRecord
+
+    registry, voice = Registry(), np.eye(4)[0]
+    for later in (("B1", "C1"),  # nobody takes all three modules: proven while tuning
+                  ("B1", "C4"),  # proven by C4 only
+                  ("B4",)):      # S001 takes A and B: no collision
+        code = registry.add(voice, "A1", "A").code
+        for sid in later:
+            registry.update(code, voice, sid, sid[0])
+    walk = LinkRun(registry, tuple(SessionRecord(s, s[0], (), ())
+                                   for s in ("A1", "B1", "C1", "B4", "C4")))
+    assert ex.roster_metrics(walk, ROSTER)["n_collisions_detected"] == 2
+    assert ex.suspected_from_scoring(walk, ROSTER, {"A4", "B4", "C4"}) == 1
+
+    # With somebody in every module nothing is proven, whether excluded or not.
+    everywhere = Roster({m: ModuleRoster(r.professors, r.students | {"S009"})
+                         for m, r in ROSTER.modules.items()}, ROSTER.session_modules)
+    excluded = replace(everywhere, cover_test_exclude=frozenset({"S009"}))
+    for roster, suspected in ((everywhere, 0), (excluded, 2)):
+        m = ex.roster_metrics(walk, roster)
+        assert (m["n_collisions_detected"], m["n_collisions_suspected"]) == (0, suspected)
+    assert ex.suspected_from_scoring(walk, excluded, {"A4", "B4", "C4"}) == 1
+
+
+def test_a_budget_no_threshold_meets_is_logged_and_skipped(monkeypatch, caplog):
+    sweep = ex.threshold_sweep
+    monkeypatch.setattr(ex, "threshold_sweep", lambda *a, **k: [
+        replace(p, n_collisions_suspected=2) for p in sweep(*a, **k)])
+    with caplog.at_level(logging.WARNING):
+        rows = run(make_sessions(), caps=[3.0], max_collisions=(0, 1, 2))
+    assert [r["max_collisions"] for r in rows] == [2, 2]
+    assert caplog.text.count("SKIPPED cell") == 4
+    assert "length_cap_s=3, max_collisions=1" in caplog.text
 
 
 # --------------------------------------------------------------------------
@@ -351,8 +317,8 @@ def test_professor_accuracy_is_empty_when_nothing_is_verifiable():
 @pytest.fixture
 def project(tmp_path):
     """A complete project whose final split is NOT extracted."""
-    audio, labels, results = (tmp_path / d for d in ("audio", "labels", "results"))
-    for d in (audio, labels, results):
+    audio, results = tmp_path / "audio", tmp_path / "results"
+    for d in (audio, results):
         d.mkdir()
     (audio / "sessions.yaml").write_text(yaml.safe_dump({"sessions": [
         {"session_id": m.session_id, "module_id": m.module_id, "date": m.date.isoformat(),
@@ -363,7 +329,7 @@ def project(tmp_path):
     config.write_text(yaml.safe_dump({
         "audio": {"sessions_dir": str(audio)}, "window": {"length_s": 3.0, "hop_s": 1.5},
         "models_dir": str(tmp_path), "cache_dir": str(tmp_path / "cache"),
-        "results_dir": str(results), "labels_dir": str(labels),
+        "results_dir": str(results),
     }))
     with (results / "encoder_sizes.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, ["name", *ex.SIZE_COLUMNS])
@@ -375,12 +341,10 @@ def project(tmp_path):
 
 def fill_cache(project: Path, metas) -> None:
     for m in metas:
-        long, short, tags = speak(m)
+        long, short = speak(m)
         for folder, params, s in (("", WindowParams(), long), ("windows_1s", WindowParams(1.0, 0.5), short)):
             save_cache(cache_path(project / "cache" / folder, "campplus", m.session_id),
                        cache_key("campplus", params), s)
-        (project / "labels" / f"{m.session_id}.txt").write_text(
-            "".join(f"{t.start_s}\t{t.end_s}\t{t.person}\n" for t in tags))
 
 
 def invoke(project: Path, *args: str):
@@ -399,14 +363,25 @@ def test_dev_run_never_needs_the_final_split(project):
     assert "3 most recent sessions held back" in out.output and "FINAL RUN" not in out.output
     rows = read(project / "results" / "experiments.csv")
     assert len(rows) == 10 and {r["scored_split"] for r in rows} == {"validation"}
-    assert all(r["params"] == "1" and r["eer"] for r in rows)
+    assert {r["max_collisions"] for r in rows} == {"1"}
+    assert all(r["params"] == "1" and r["mean_jaccard_matched"] for r in rows)
     assert all(r["professor_accuracy_roster"] and r["headcount_within_bound"] for r in rows)
     assert {p.name for p in (project / "results").iterdir()} == {"encoder_sizes.csv", "experiments.csv"}
 
 
+def test_cli_passes_the_budgets_through(project):
+    out = invoke(project, "--max-collisions", "0, 2,2")
+    assert out.exit_code == 0, out.output
+    rows = read(project / "results" / "experiments.csv")
+    assert len(rows) == 20 and {r["max_collisions"] for r in rows} == {"0", "2"}
+    for bad in ("", "-1", "1.5", "x"):
+        out = invoke(project, "--max-collisions", bad)
+        assert out.exit_code == 1 and "--max-collisions must be" in out.output
+
+
 def test_final_run_is_loud_and_happens_once(project):
-    out = invoke(project, "--final")  # nothing tagged yet: refuses without spending the run
-    assert out.exit_code == 1 and "FINAL RUN" in out.output and "label track" in out.output
+    out = invoke(project, "--final")  # not extracted, no checkpoint: refuses without spending the run
+    assert out.exit_code == 1 and "FINAL RUN" in out.output
     final_csv = project / "results" / "experiments_final.csv"
     assert not final_csv.exists()
 
@@ -423,7 +398,7 @@ def test_final_run_is_loud_and_happens_once(project):
 
 
 def grid_args(project: Path) -> dict:
-    return {"labels_dir": project / "labels", "sizes_csv": project / "results" / "encoder_sizes.csv",
+    return {"sizes_csv": project / "results" / "encoder_sizes.csv",
             "out_csv": project / "results" / "out.csv", "params": WindowParams(),
             "cache_dir": project / "cache", "device": "cpu"}
 
@@ -445,11 +420,45 @@ def test_unavailable_encoder_is_skipped_in_dev_but_stops_the_final_run(project, 
     assert not list((project / "results").glob("final.csv*"))
 
 
-def test_missing_tags_and_sizes_are_reported(project, caplog):
-    (project / "labels" / "A1.txt").unlink()
-    with caplog.at_level(logging.WARNING):
-        ex.run_grid(["campplus"], SPLITS, ROSTER, load_encoder=None, **grid_args(project))
-    assert "NO LABEL TRACK" in caplog.text and "(A1)" in caplog.text
+def test_missing_sizes_are_reported(project):
     (project / "results" / "encoder_sizes.csv").unlink()
     with pytest.raises(ValueError, match="measure_all"):
         ex.run_grid(["campplus"], SPLITS, ROSTER, load_encoder=None, **grid_args(project))
+
+
+# --------------------------------------------------------------------------
+# Intervals
+# --------------------------------------------------------------------------
+
+
+def test_every_cell_has_an_interval_around_its_mean_over_people():
+    cells = {}
+    rows = run(make_sessions(noise=2.5), caps=[3.0, None], scores=cells)
+    assert len(cells) == len(rows) == 4
+    for r in rows:
+        people = cells[r["cohort_prior"], r["length_cap_s"], 1]
+        assert len(people) == 6
+        assert np.mean(list(people.values())) == pytest.approx(r["mean_jaccard_all_people"])
+        for suffix in ("", "_modules"):
+            assert r[f"jaccard_lo{suffix}"] <= r["mean_jaccard_all_people"] <= r[f"jaccard_hi{suffix}"]
+
+
+def test_grid_writes_paired_differences_but_no_single_person(project):
+    for m in DEV:  # two more encoders with the same voices: their difference is exactly 0
+        long, short = speak(m)
+        for name in ("ecapa512", "ecapa1024"):
+            for folder, params, s in (("", WindowParams(), long), ("windows_1s", WindowParams(1.0, 0.5), short)):
+                save_cache(cache_path(project / "cache" / folder, name, m.session_id),
+                           cache_key(name, params), s)
+    args = grid_args(project)
+    ex.run_grid(["ecapa512", "ecapa1024"], SPLITS, ROSTER, load_encoder=None, **args)
+    paired = project / "results" / "out_paired.csv"
+    rows = read(paired)
+    assert len(rows) == 2 * (1 + 10) and {float(r["diff"]) for r in rows} == {0.0}
+    assert all(r["verdict"].endswith("not established") for r in rows)
+    for path in (paired, args["out_csv"]):
+        assert not any(code in path.read_text() for code in ("P001", "S001"))
+
+    # A later grid without a pair must not leave the old differences behind.
+    ex.run_grid(["campplus"], SPLITS, ROSTER, load_encoder=None, **args)
+    assert not paired.exists()

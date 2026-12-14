@@ -146,7 +146,8 @@ def verify_auto(
     device: str = typer.Option("auto", help="auto, cpu or cuda."),
     config: Path = typer.Option(DEFAULT_CONFIG, help="YAML config file."),
 ) -> None:
-    """Label voices by their nearest hand-tagged reference. No human needed."""
+    """Find the voices nearest to a reference clip, e.g. to look up your own
+    identity. A lookup only: no other command reads its result."""
     from voicereg import encoders as enc
     from voicereg import verify as ver
     from voicereg.extract import WindowParams
@@ -279,6 +280,9 @@ def evaluate(
     typer.echo(f"Roster: {told_apart.n_unique} of {told_apart.n_people} people have a unique "
                f"attendance signature; {told_apart.detectable_merges:.0%} of possible collisions "
                "would be detectable")
+    if roster.cover_test_exclude:
+        typer.echo(f"Without {', '.join(sorted(roster.cover_test_exclude))} in the covering test: "
+                   f"{told_apart.suspectable_merges:.0%}, as suspicions, not proof")
     typer.echo(ev.format_summary(arms))
     typer.echo(f"Written to {out}. {len(queue)} links queued for `voicereg verify pairs`.")
 
@@ -293,14 +297,24 @@ FINAL_WARNING = """\
 #############################################################"""
 
 
+def _parse_budgets(text: str) -> list[int]:
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    if not parts or not all(p.isdecimal() for p in parts):
+        raise ValueError(f"--max-collisions must be whole numbers like 0,1,2,3, got {text!r}")
+    return list(dict.fromkeys(int(p) for p in parts))
+
+
 @app.command()
 def experiment(
     final: bool = typer.Option(False, "--final", help="Score the held-back sessions. ONCE."),
     encoders: str = typer.Option("", help="Comma-separated names; default: the six of the grid."),
+    max_collisions: str = typer.Option(
+        "1", help="Comma-separated budgets: suspected merges tolerated while tuning the threshold. "
+                  "One row per value."),
     device: str = typer.Option("auto", help="auto, cpu or cuda; only for missing embeddings."),
     config: Path = typer.Option(DEFAULT_CONFIG, help="YAML config file."),
 ) -> None:
-    """Run the grid: encoder x cohort prior x utterance length cap."""
+    """Run the grid: encoder x cohort prior x utterance length cap x collision budget."""
     import logging
 
     from voicereg import encoders as enc
@@ -317,6 +331,7 @@ def experiment(
         settings = load_settings(config)
         names = [enc.resolve_name(n) for n in encoders.split(",") if n.strip()]
         names = list(dict.fromkeys(names)) or list(ex.GRID_ENCODERS)
+        budgets = _parse_budgets(max_collisions)
         sessions_yaml = settings.sessions_dir / "sessions.yaml"
         roster_yaml = settings.sessions_dir / "roster.yaml"
         validate_data(sessions_yaml, roster_yaml)
@@ -325,9 +340,9 @@ def experiment(
         device = _resolve_device(device)
         rows = ex.run_grid(
             names, splits, load_roster(roster_yaml, sessions_yaml),
-            labels_dir=settings.labels_dir, sizes_csv=settings.results_dir / "encoder_sizes.csv",
+            sizes_csv=settings.results_dir / "encoder_sizes.csv",
             out_csv=out, params=WindowParams(settings.window_s, settings.hop_s, settings.min_speech),
-            cache_dir=settings.cache_dir, device=device, final=final,
+            cache_dir=settings.cache_dir, device=device, final=final, max_collisions=budgets,
             load_encoder=lambda n: enc.load_encoder(n, device=device, models_dir=settings.models_dir),
         )
     except (OSError, ValueError, KeyError, RuntimeError, ImportError) as exc:

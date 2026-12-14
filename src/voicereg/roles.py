@@ -8,8 +8,7 @@ relink_history() later repairs people who were split across identities.
 
 A module may have several professors who take turns, so the dominant voice
 is compared with ALL its known professors. Linking is told only HOW MANY a
-module has, never who they are: roster codes are for scoring
-(lead_is_professor).
+module has, never who they are: roster codes are for scoring only.
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ from typing import Mapping, Sequence
 import numpy as np
 
 from voicereg.extract import l2_normalise
-from voicereg.ingest import Roster
 from voicereg.matching import MatchResult, apply_match, assign, candidates_for, match_session
 from voicereg.registry import Identity, Registry, Role
 from voicereg.session import Centroid
@@ -53,18 +51,6 @@ def infer_roles(centroids: Sequence[Centroid]) -> RoleGuess:
         roles=tuple("professor" if i == top else "student" for i in range(len(seconds))),
         confidence=float(seconds[top] / second) if second > 0 else math.inf,
     )
-
-
-def lead_is_professor(centroids: Sequence[Centroid], people: Sequence[str | None],
-                      roster: Roster, module_id: str) -> bool | None:
-    """Scoring only: is the dominant voice ANY of the module's professors?
-
-    `people` is the true person of each voice (hand tags). Which professor
-    it is does not matter: they may alternate between sessions. None if
-    nobody knows whose voice it is.
-    """
-    lead = people[infer_roles(centroids).roles.index("professor")]
-    return None if lead is None else lead in roster.professors_of(module_id)
 
 
 # --------------------------------------------------------------------------

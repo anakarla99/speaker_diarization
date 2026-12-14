@@ -10,7 +10,9 @@ What this CANNOT see:
     merging two of them leaves no trace, so collisions are a LOWER BOUND.
   - Nor does a merge show if somebody on the roster takes all the modules
     involved. One person who takes every module hides every collision.
-    roster_discriminability() measures both effects.
+    roster_discriminability() measures both effects. Codes listed in the
+    roster's cover_test_exclude are ignored by suspect_collisions(), which
+    therefore sees more but proves nothing.
   - The roster is enrolment. Someone absent or silent lowers Jaccard even
     when linking is perfect. So do professors who share a module: each is
     expected at all its sessions but teaches only some. Merging them all
@@ -41,6 +43,9 @@ log = logging.getLogger(__name__)
 
 LOW_DISCRIMINABILITY = 0.5
 DEFAULT_THRESHOLDS = tuple(np.round(np.arange(0.0, 1.001, 0.025), 3).tolist())
+# One suspected merge while tuning: the person in cover_test_exclude, whose own
+# identity is suspect as soon as it is linked correctly. See suspect_collisions.
+DEFAULT_MAX_COLLISIONS = 1
 EVERYONE_IS_NEW = 2.0  # no cosine reaches it
 
 Signatures = dict[str, frozenset[str]]
@@ -88,10 +93,23 @@ class Discriminability:
     # Share of all pairs of people whose merging detect_collisions() could
     # notice, once both have been heard in all their sessions.
     detectable_merges: float
+    # The same for suspect_collisions(), among pairs without excluded people.
+    suspectable_merges: float
 
     @property
     def fraction(self) -> float:
         return self.n_unique / self.n_people if self.n_people else 0.0
+
+
+def _without(signatures: Signatures, codes: Collection[str]) -> Signatures:
+    return {p: s for p, s in signatures.items() if p not in codes}
+
+
+def _uncovered_pairs(signatures: Signatures) -> float:
+    """Share of pairs of people whose joint attendance fits no single one."""
+    pairs, cover = list(combinations(signatures.values(), 2)), set(signatures.values())
+    uncovered = sum(not any(s.issuperset(a | b) for s in cover) for a, b in pairs)
+    return uncovered / len(pairs) if pairs else 0.0
 
 
 def roster_discriminability(roster: Roster,
@@ -103,13 +121,13 @@ def roster_discriminability(roster: Roster,
     truth = true_signatures(roster, ids)
     for person, signature in truth.items():
         by_signature[signature].append(person)
-    pairs = list(combinations(truth.values(), 2))
-    detectable = [not any(s.issuperset(a | b) for s in by_signature) for a, b in pairs]
+    cover = _without(truth, roster.cover_test_exclude)
     result = Discriminability(
         n_people=sum(map(len, by_signature.values())),
         n_unique=sum(len(g) == 1 for g in by_signature.values()),
         groups=tuple(tuple(g) for g in by_signature.values() if len(g) > 1),
-        detectable_merges=sum(detectable) / len(pairs) if pairs else 0.0,
+        detectable_merges=_uncovered_pairs(truth),
+        suspectable_merges=_uncovered_pairs(cover),
     )
     if result.fraction < LOW_DISCRIMINABILITY:
         log.warning(
@@ -136,6 +154,11 @@ class AttendanceReport:
     pairs: tuple[tuple[str, str, float], ...]  # (identity, person, Jaccard)
     unmatched_identities: tuple[str, ...]
     unmatched_people: tuple[str, ...]
+
+    @property
+    def person_scores(self) -> dict[str, float]:
+        """Everybody's Jaccard, 0 if unmatched. Their mean is mean_jaccard_all_people."""
+        return {**dict.fromkeys(self.unmatched_people, 0.0), **{p: score for _, p, score in self.pairs}}
 
 
 def evaluate_by_attendance(registry: Registry, roster: Roster,
@@ -177,14 +200,27 @@ class Collision:
     modules: tuple[str, ...]
 
 
-def detect_collisions(registry: Registry, roster: Roster) -> list[Collision]:
+def suspect_collisions(registry: Registry, roster: Roster) -> list[Collision]:
+    """Like detect_collisions, but ignoring who the roster lists in
+    `cover_test_exclude`. Without such codes the two are the same.
+
+    This is a weaker claim. An identity found here and not there may be a
+    merge, or may be the excluded person, whose own identity is expected
+    here as soon as it is heard in enough modules. Use it to tune and to
+    decide what to listen to, never as a count of proven errors.
+    """
+    return detect_collisions(registry, roster, exclude=roster.cover_test_exclude)
+
+
+def detect_collisions(registry: Registry, roster: Roster,
+                      exclude: Collection[str] = ()) -> list[Collision]:
     """Identities heard in a set of sessions that no single person attended.
 
     Each one is certainly two or more people merged (or a visitor who is
     not on the roster). The reverse does not hold: merging two people of
     the same module looks normal, so the count is a lower bound.
     """
-    truth = true_signatures(roster, sessions_in(registry))
+    truth = _without(true_signatures(roster, sessions_in(registry)), exclude)
     return [
         Collision(i.code, tuple(i.sessions_seen),
                   tuple(sorted({roster.session_modules[s] for s in i.sessions_seen})))
@@ -325,7 +361,8 @@ class SweepPoint:
     threshold: float
     mean_jaccard: float
     mean_jaccard_all_people: float
-    n_collisions: int
+    n_collisions: int            # proven by the roster
+    n_collisions_suspected: int  # what the budget applies to, see suspect_collisions
     n_fragmented: int
     fragmentation_factor: float
     n_identities: int
@@ -360,6 +397,7 @@ def threshold_sweep(history: Sequence[SessionInput], roster: Roster,
                 mean_jaccard=attendance.mean_jaccard,
                 mean_jaccard_all_people=attendance.mean_jaccard_all_people,
                 n_collisions=len(detect_collisions(run.registry, roster)),
+                n_collisions_suspected=len(suspect_collisions(run.registry, roster)),
                 n_fragmented=fragmentation.n_fragmented,
                 fragmentation_factor=fragmentation.factor,
                 n_identities=len(run.registry),
@@ -367,17 +405,21 @@ def threshold_sweep(history: Sequence[SessionInput], roster: Roster,
     return points
 
 
-def choose_threshold(points: Sequence[SweepPoint], max_collisions: int = 0) -> float:
-    """The operating point: best Jaccard where collisions STAY near zero.
+def choose_threshold(points: Sequence[SweepPoint], max_collisions: int = DEFAULT_MAX_COLLISIONS) -> float:
+    """The operating point: best Jaccard where SUSPECTED collisions stay
+    within `max_collisions`.
+
+    If the roster excludes somebody from the covering test, linking that
+    person correctly may use up one unit of the budget.
 
     Collisions are unrecoverable and fragmentation is not, so a threshold
     qualifies only if it and every higher one have at most `max_collisions`;
     a lucky zero in the middle of a bad region does not count. Equal scores
-    go to the higher threshold, as detected collisions are a lower bound.
+    go to the higher threshold, as merges within a module are never suspected.
     """
     safe: list[SweepPoint] = []
     for p in sorted(points, key=lambda p: -p.threshold):
-        if p.n_collisions > max_collisions:
+        if p.n_collisions_suspected > max_collisions:
             break
         safe.append(p)
     if not safe:
@@ -395,6 +437,7 @@ class Evaluation:
     n_identities: int
     attendance: AttendanceReport
     collisions: tuple[Collision, ...]
+    suspected: tuple[Collision, ...]
     fragmentation: FragmentationReport
     headcount: HeadcountReport
     professor: ProfessorReport
@@ -414,6 +457,7 @@ def evaluate_run(run: LinkRun, roster: Roster) -> Evaluation:
         n_identities=len(run.registry),
         attendance=evaluate_by_attendance(run.registry, roster, ids),
         collisions=tuple(detect_collisions(run.registry, roster)),
+        suspected=tuple(suspect_collisions(run.registry, roster)),
         fragmentation=detect_fragmentation(run.registry, roster),
         headcount=evaluate_headcount(run.records, roster),
         professor=evaluate_professor(run.registry, roster),
@@ -550,6 +594,7 @@ def summary_rows(arms: Mapping[str, Arm]) -> list[dict[str, object]]:
             "identities_without_person": len(e.attendance.unmatched_identities),
             "people_without_identity": len(e.attendance.unmatched_people),
             "collisions_detected": len(e.collisions),
+            "collisions_suspected": len(e.suspected),
             "people_fragmented": e.fragmentation.n_fragmented,
             "identities_per_person": round(e.fragmentation.factor, 4),
             "headcount_mae": round(e.headcount.mae, 4),
@@ -592,7 +637,7 @@ def _write_csv(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
 
 PANELS = (
     ("mean_jaccard_all_people", "Mean Jaccard\n(missed person = 0)"),
-    ("n_collisions", "Detected collisions\n(lower bound)"),
+    ("n_collisions_suspected", "Suspected\ncollisions"),
     ("fragmentation_factor", "Identities\nper person"),
 )
 ARM_COLOURS = ("#2a78d6", "#eb6834")  # checked for colour-blind separation and contrast

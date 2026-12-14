@@ -347,6 +347,22 @@ def test_roster_rejects_bad_entries_without_echoing_names(tmp_path, entry):
     assert "Jane" not in str(exc.value)
 
 
+def test_cover_test_exclude_is_explicit_and_validated(tmp_path):
+    path = write_data(tmp_path)
+    assert load_roster(path).cover_test_exclude == frozenset()
+    plain = path.read_text(encoding="utf-8")
+    path.write_text(plain + "\ncover_test_exclude: [S001]\n", encoding="utf-8")
+    r = load_roster(path)
+    assert r.cover_test_exclude == {"S001"}
+    assert r.modules_of("S001")  # still a member everywhere else
+    for bad, message in (("[Jane Doe]", "list of codes"), ("S001", "list of codes"),
+                         ("", "list of codes"), ("[S999]", "not in any module")):
+        path.write_text(plain + f"\ncover_test_exclude: {bad}\n", encoding="utf-8")
+        with pytest.raises(ValueError, match=message) as exc:
+            load_roster(path)
+        assert "Jane" not in str(exc.value)
+
+
 def test_roster_rejects_module_listed_twice(tmp_path):
     path = write_data(tmp_path)
     block = "  MOD_B:\n    professors: [P002]\n    students: [S001]\n"

@@ -32,7 +32,6 @@ class Settings:
     cache_dir: Path
     results_dir: Path
     references_dir: Path
-    labels_dir: Path
     window_s: float
     hop_s: float
     min_speech: float
@@ -47,7 +46,6 @@ def load_settings(path: Path = DEFAULT_CONFIG) -> Settings:
         cache_dir=PROJECT_ROOT / cfg["cache_dir"],
         results_dir=PROJECT_ROOT / cfg.get("results_dir", "results"),
         references_dir=PROJECT_ROOT / cfg.get("references_dir", "references"),
-        labels_dir=PROJECT_ROOT / cfg.get("labels_dir", "labels"),
         window_s=float(cfg["window"]["length_s"]),
         hop_s=float(cfg["window"]["hop_s"]),
         min_speech=float(cfg["window"].get("min_speech_fraction", MIN_SPEECH_FRACTION)),

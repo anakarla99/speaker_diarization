@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import logging
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -25,6 +26,7 @@ from voicereg.evaluate import (
     evaluate_run,
     plot_sweep,
     roster_discriminability,
+    suspect_collisions,
     threshold_sweep,
     write_summary,
     write_sweep,
@@ -131,6 +133,32 @@ def test_someone_taking_every_module_hides_all_collisions(caplog):
     d = roster_discriminability(roster)
     assert d.fraction == 1 and d.detectable_merges == 0  # unique signatures are not enough
     assert "COLLISIONS MOSTLY INVISIBLE" in caplog.text
+
+
+def test_excluding_that_person_brings_suspicions_but_no_proof():
+    modules = {m: (p, [*ss, "S009"]) for m, (p, ss) in MODULES.items()}
+    everywhere = make_roster(modules)
+    roster = replace(everywhere, cover_test_exclude=frozenset({"S009"}))
+    r = make_registry(("student", "A1 B1 C1"), ("student", "A1 A2 B1"))
+    assert detect_collisions(r, roster) == []  # S009 could have been in all three
+    assert [c.code for c in suspect_collisions(r, roster)] == ["S001"]
+    assert suspect_collisions(r, everywhere) == []  # never inferred: only listed codes count
+
+    d = roster_discriminability(roster)
+    assert d.detectable_merges == 0
+    assert d.suspectable_merges == roster_discriminability(ROSTER).detectable_merges > 0
+
+
+def test_the_budget_follows_the_suspected_count():
+    modules = {m: (p, [*ss, "S009"]) for m, (p, ss) in MODULES.items()}
+    roster = replace(make_roster(modules), cover_test_exclude=frozenset({"S009"}))
+    low, high = threshold_sweep(history(roster), roster, [0.0, 0.99])
+    assert low.n_collisions == high.n_collisions == 0
+    assert low.n_collisions_suspected == 1 and high.n_collisions_suspected == 0
+    # Linking is perfect at `low`: the one suspect is S009. That is why the default is 1.
+    assert low.mean_jaccard_all_people == 1
+    assert choose_threshold([low, high], max_collisions=0) == 0.99
+    assert choose_threshold([low, high]) == 0.0
 
 
 def test_planted_fragmentation_is_found():
@@ -285,7 +313,7 @@ def test_sweep_endpoints_and_operating_point():
 
 
 def point(t: float, jaccard: float, collisions: int) -> SweepPoint:
-    return SweepPoint(t, jaccard, jaccard, collisions, 0, 1.0, 5)
+    return SweepPoint(t, jaccard, jaccard, 0, collisions, 0, 1.0, 5)
 
 
 def test_operating_point_ignores_a_lucky_zero():

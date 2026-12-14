@@ -257,6 +257,9 @@ class Roster:
 
     modules: Mapping[str, ModuleRoster]
     session_modules: Mapping[str, str]  # session_id -> module_id
+    # Left out of the covering test for SUSPECTED collisions, and of nothing
+    # else. See evaluate.suspect_collisions.
+    cover_test_exclude: frozenset[str] = frozenset()
 
     def _module(self, module_id: str) -> ModuleRoster:
         if module_id not in self.modules:
@@ -323,6 +326,13 @@ def parse_module_roster(module_id: str, entry: object) -> ModuleRoster:
     return ModuleRoster(tuple(entry["professors"]), frozenset(entry["students"]))
 
 
+def _parse_exclusions(codes: object) -> frozenset[str]:
+    if not isinstance(codes, list) or not all(
+            isinstance(c, str) and PARTICIPANT_CODE.fullmatch(c) for c in codes):
+        raise ValueError("cover_test_exclude must be a list of codes like [S014]")
+    return frozenset(codes)
+
+
 def load_roster(path: Path, sessions_yaml: Path | None = None) -> Roster:
     """Read roster.yaml, plus the session -> module map from sessions.yaml.
     A professor may appear in one module only.
@@ -334,67 +344,34 @@ def load_roster(path: Path, sessions_yaml: Path | None = None) -> Roster:
           MOD_B:
             professors: [P002, P003]   # always a list, also for one
             students: [S001, S004]
+        cover_test_exclude: [S004]     # optional
+
+    `cover_test_exclude` is a decision about named codes, with a reason
+    behind each. It is never inferred from how many modules someone takes:
+    that would silently drop a student who simply enrols widely.
     """
     path = Path(path)
     sessions_yaml = Path(sessions_yaml) if sessions_yaml else path.parent / "sessions.yaml"
     doc = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
-    if not isinstance(doc, dict) or set(doc) != {"modules"}:
-        raise ValueError(f"{path.name}: expected a single top-level 'modules' mapping")
+    if not isinstance(doc, dict) or not {"modules"} <= set(doc) <= {"modules", "cover_test_exclude"}:
+        raise ValueError(f"{path.name}: expected a top-level 'modules' mapping and, optionally, "
+                         "'cover_test_exclude'")
     if not isinstance(doc["modules"], dict) or not doc["modules"]:
         raise ValueError(f"{path.name}: 'modules' must be a non-empty mapping")
     roster = Roster(
         modules={str(m): parse_module_roster(str(m), e) for m, e in doc["modules"].items()},
         session_modules={s.session_id: s.module_id for s in load_sessions_index(sessions_yaml)},
+        cover_test_exclude=_parse_exclusions(doc.get("cover_test_exclude", [])),
     )
+    unknown = roster.cover_test_exclude - {p for m in roster.modules for p in roster.people_in(m)}
+    if unknown:
+        raise ValueError(f"{path.name}: cover_test_exclude has {sorted(unknown)}, not in any module")
     for professor in sorted({p for m in roster.modules.values() for p in m.professors}):
         try:
             roster.module_of(professor)
         except AssertionError as exc:
             raise ValueError(f"{path.name}: {exc}") from None
     return roster
-
-
-# --------------------------------------------------------------------------
-# Hand-tagged label tracks
-# --------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Segment:
-    """A stretch of a session in which one person was tagged by ear."""
-
-    start_s: float
-    end_s: float
-    person: str
-
-
-def load_label_track(path: Path) -> list[Segment]:
-    """Read an Audacity label track (File > Export > Export Labels).
-
-    One "start<TAB>end<TAB>code" per line, in seconds from the session
-    start. Tagging part of a session is fine; untagged time is unknown, not
-    silence. A label that is not a code may be a name: it is never echoed.
-    """
-    path = Path(path)
-    segments = []
-    for n, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
-        if not line.strip() or line.startswith("\\"):  # "\\": spectral selection, ignored
-            continue
-        fields = line.split("\t")
-        where = f"{path.name}, line {n}"
-        if len(fields) != 3:
-            raise ValueError(f"{where}: expected start, end and label separated by tabs")
-        try:
-            start, end = (float(x.replace(",", ".")) for x in fields[:2])
-        except ValueError:
-            raise ValueError(f"{where}: start and end must be numbers of seconds") from None
-        if not 0 <= start < end:
-            raise ValueError(f"{where}: the label must cover some time (a region, not a point)")
-        person = fields[2].strip()
-        if not PARTICIPANT_CODE.fullmatch(person):
-            raise ValueError(f"{where}: the label must be a participant code like S014")
-        segments.append(Segment(start, end, person))
-    return segments
 
 
 # --------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import pytest
 from voicereg.ingest import ModuleRoster, Roster
 from voicereg.matching import match_session
 from voicereg.registry import Registry
-from voicereg.roles import infer_roles, lead_is_professor, record_session, relink_history
+from voicereg.roles import infer_roles, record_session, relink_history
 from voicereg.session import Centroid
 
 T = 0.5
@@ -119,14 +119,6 @@ def test_known_student_never_fills_the_second_professors_place():
     process(r, "B", voices("B1", (axis(0), 100), (axis(1), 10)), n_professors=2)
     process(r, "B", voices("B2", (axis(0), 10), (axis(1), 100)), n_professors=2)
     assert [p.role for p in r] == ["professor", "student"]
-
-
-def test_lead_is_correct_if_it_is_any_professor_of_the_module():
-    roster = Roster({"B": ModuleRoster(("P001", "P002"), frozenset({"S001"})),
-                     "D": ModuleRoster(("P003",), frozenset({"S001"}))}, {})
-    c = voices("B1", (axis(1), 10), (axis(0), 100))
-    for lead, right in (("P001", True), ("P002", True), ("P003", False), ("S001", False), (None, None)):
-        assert lead_is_professor(c, ("S001", lead), roster, "B") is right
 
 
 def test_talk_time_is_never_logged_or_shown(caplog):

@@ -36,23 +36,44 @@ a person across separate sessions? Model size is the primary variable.
 ## Module map
 src/voicereg/
   config.py     settings, paths, window params, encoder list
-  ingest.py     load sessions, enrolment clips, VoxCeleb subset
+  ingest.py     load sessions and roster, chronological splits
   encoders.py   frozen encoder zoo + SIZE MEASUREMENT
+  vad.py        frozen speech detection (Silero), cached masks
   extract.py    windowing and cached embedding extraction
   session.py    within-session clustering -> centroids
   registry.py   Identity, Registry, persistence
   matching.py   open-set matching, threshold, cohort constraint
   roles.py      talk-time role inference, retrospective re-linking
-  verify.py     pair-verification CLI for building ground truth
-  evaluate.py   linking metrics, collision/fragmentation, ROC
+  verify.py     look up or listen to voices; the pipeline never reads it
+  evaluate.py   roster-based metrics, collisions, threshold sweep
+  intervals.py  resampled confidence intervals, paired encoder differences
   experiment.py grid runners
+  cli.py        the `voicereg` command
 
 ## Methodology
-- Threshold tuned on VoxCeleb + earliest sessions. Latest sessions held
-  back and scored ONCE.
-- Splits grouped by session AND by speaker. No voice on both sides.
-- Report precision/recall separately, plus collision and fragmentation
-  rates. Never a single accuracy number.
+- LABEL-FREE throughout. Nothing in clustering, the registry, linking,
+  threshold selection or scoring may consume a voice-to-person label.
+  So there is no precision, recall or EER: they would need one.
+- The only reference is the ROSTER: which codes are enrolled in which
+  module. It tunes the threshold and scores the result, through
+  attendance alone, and never says whose voice is whose.
+- Splits are chronological WITHIN each module: bootstrap (first ~60%),
+  validation (~20%), final (latest ~20%). The same people recur across
+  splits, as they would in use. Never shuffle them.
+- Threshold tuned on the bootstrap split: the best mean Jaccard among
+  thresholds that stay within a budget of SUSPECTED collisions
+  (`max_collisions`, default 1). Validation is scored. Final is held
+  back and scored ONCE (`--final`, which tunes on bootstrap + validation).
+- Every experiment walks sessions in date order from an empty registry.
+  Nothing decided for a session is revised later.
+- Report linking quality (mean Jaccard), fragmentation and collisions
+  together, never one number alone. Keep proven collisions apart from
+  suspected ones, which leave out the roster's `cover_test_exclude`.
+  Zero proven collisions is not evidence of none.
+- Report bootstrap intervals. Compare encoders by PAIRED differences on
+  the same resampled people, with resampled modules as the robustness
+  check. If an interval includes 0, say the difference is not established.
+- `references/` is a lookup key for a human, never a pipeline input.
 
 ## Style
 Python 3.11, type hints, pathlib, dataclasses. Small pure functions.

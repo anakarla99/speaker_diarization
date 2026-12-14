@@ -1,0 +1,67 @@
+encoder_a,encoder_b,contrast,cohort_prior,length_cap_s,max_collisions,n_settings,resampled,jaccard_a,jaccard_b,diff,diff_lo,diff_hi,diff_lo_widest,diff_hi_widest,verdict
+resnet34,resnet34-vox,"same architecture, training corpus differs",all,all,1,10,people,0.349805,0.365724,0.015919,-4.9e-05,0.03211,-0.032818,0.06376,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",all,all,1,10,modules,0.349805,0.365724,0.015919,-0.011169,0.04052,-0.011169,0.04052,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,1,1,1,people,0.298635,0.290686,-0.007949,-0.029308,0.011581,-0.036884,0.019088,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,1,1,1,modules,0.298635,0.290686,-0.007949,-0.021209,0.005343,-0.021209,0.005343,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,1,1,1,people,0.335632,0.359892,0.024261,-0.003957,0.055168,-0.021928,0.06906,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,1,1,1,modules,0.335632,0.359892,0.024261,-0.001529,0.057102,-0.001529,0.057102,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,3,1,1,people,0.308801,0.347896,0.039095,0.014889,0.066069,-0.007584,0.08537,includes 0 for some pairings of classmates: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,3,1,1,modules,0.308801,0.347896,0.039095,0.018613,0.066136,0.018613,0.066136,excludes 0
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,3,1,1,people,0.376487,0.375406,-0.001082,-0.031606,0.030004,-0.065299,0.062179,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,3,1,1,modules,0.376487,0.375406,-0.001082,-0.033236,0.024575,-0.033236,0.024575,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,10,1,1,people,0.354702,0.363473,0.008771,-0.015585,0.033528,-0.051851,0.069948,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,10,1,1,modules,0.354702,0.363473,0.008771,-0.021909,0.037481,-0.021909,0.037481,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,10,1,1,people,0.352346,0.396384,0.044038,0.011845,0.07771,-0.024458,0.111112,includes 0 for some pairings of classmates: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,10,1,1,modules,0.352346,0.396384,0.044038,0.017303,0.064819,0.017303,0.064819,excludes 0
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,30,1,1,people,0.363931,0.38037,0.01644,-0.01919,0.051987,-0.047111,0.080585,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,30,1,1,modules,0.363931,0.38037,0.01644,-0.035079,0.067563,-0.035079,0.067563,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,30,1,1,people,0.363289,0.394767,0.031478,-0.006709,0.069129,-0.036011,0.098742,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,30,1,1,modules,0.363289,0.394767,0.031478,-0.015794,0.078708,-0.015794,0.078708,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,full,1,1,people,0.369043,0.373356,0.004313,-0.028154,0.035787,-0.058419,0.06349,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",off,full,1,1,modules,0.369043,0.373356,0.004313,-0.043533,0.045224,-0.043533,0.045224,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,full,1,1,people,0.375185,0.375009,-0.000176,-0.031481,0.029148,-0.062654,0.05988,includes 0: not established
+resnet34,resnet34-vox,"same architecture, training corpus differs",on,full,1,1,modules,0.375185,0.375009,-0.000176,-0.049687,0.042009,-0.049687,0.042009,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",all,all,1,10,people,0.334911,0.354763,0.019852,0.004992,0.035504,-0.027154,0.068182,includes 0 for some pairings of classmates: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",all,all,1,10,modules,0.334911,0.354763,0.019852,0.007932,0.035759,0.007932,0.035759,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,1,1,1,people,0.292444,0.27266,-0.019784,-0.046471,0.005114,-0.04967,0.006737,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,1,1,1,modules,0.292444,0.27266,-0.019784,-0.040092,0.010488,-0.040092,0.010488,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,1,1,1,people,0.31056,0.290705,-0.019855,-0.04709,0.004094,-0.054304,0.012675,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,1,1,1,modules,0.31056,0.290705,-0.019855,-0.036689,0.012234,-0.036689,0.012234,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,3,1,1,people,0.290205,0.343434,0.05323,0.025318,0.083215,0.014589,0.09301,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,3,1,1,modules,0.290205,0.343434,0.05323,0.032592,0.077275,0.032592,0.077275,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,3,1,1,people,0.361142,0.373569,0.012427,-0.024422,0.050368,-0.047994,0.076594,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,3,1,1,modules,0.361142,0.373569,0.012427,-0.02758,0.047364,-0.02758,0.047364,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,10,1,1,people,0.342969,0.376485,0.033516,0.008576,0.059938,-0.028573,0.098419,includes 0 for some pairings of classmates: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,10,1,1,modules,0.342969,0.376485,0.033516,0.014324,0.054637,0.014324,0.054637,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,10,1,1,people,0.345218,0.376287,0.031069,0.004496,0.060582,-0.032981,0.09631,includes 0 for some pairings of classmates: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,10,1,1,modules,0.345218,0.376287,0.031069,0.003861,0.067811,0.003861,0.067811,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,30,1,1,people,0.343342,0.378843,0.035501,0.004342,0.068548,-0.027169,0.100273,includes 0 for some pairings of classmates: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,30,1,1,modules,0.343342,0.378843,0.035501,0.012125,0.068091,0.012125,0.068091,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,30,1,1,people,0.347407,0.386296,0.038889,0.008333,0.073148,-0.023148,0.100949,includes 0 for some pairings of classmates: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,30,1,1,modules,0.347407,0.386296,0.038889,0.01241,0.067478,0.01241,0.067478,excludes 0
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,full,1,1,people,0.352716,0.368609,0.015893,-0.006334,0.038275,-0.046914,0.082255,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",off,full,1,1,modules,0.352716,0.368609,0.015893,-0.002883,0.031204,-0.002883,0.031204,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,full,1,1,people,0.363104,0.380741,0.017637,-0.006704,0.043827,-0.044101,0.083686,includes 0: not established
+ecapa512,ecapa1024,"same architecture and corpus, 2.4x the size",on,full,1,1,modules,0.363104,0.380741,0.017637,-0.003006,0.035188,-0.003006,0.035188,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,all,all,1,10,people,0.343133,0.354763,0.01163,-0.004631,0.027731,-0.035969,0.059286,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,all,all,1,10,modules,0.343133,0.354763,0.01163,-0.009066,0.033405,-0.009066,0.033405,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,1,1,1,people,0.308179,0.27266,-0.035519,-0.056534,-0.018346,-0.060508,-0.012307,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,1,1,1,modules,0.308179,0.27266,-0.035519,-0.051595,-0.020518,-0.051595,-0.020518,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,1,1,1,people,0.322716,0.290705,-0.032011,-0.057411,-0.008022,-0.062876,-0.002289,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,1,1,1,modules,0.322716,0.290705,-0.032011,-0.050581,-0.016516,-0.050581,-0.016516,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,3,1,1,people,0.315095,0.343434,0.028339,-0.008468,0.064282,-0.024627,0.080745,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,3,1,1,modules,0.315095,0.343434,0.028339,-0.009898,0.070513,-0.009898,0.070513,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,3,1,1,people,0.307901,0.373569,0.065668,0.030862,0.101243,0.012515,0.119365,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,3,1,1,modules,0.307901,0.373569,0.065668,0.027248,0.117007,0.027248,0.117007,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,10,1,1,people,0.357784,0.376485,0.018701,-0.016362,0.053994,-0.0437,0.082916,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,10,1,1,modules,0.357784,0.376485,0.018701,-0.010528,0.054824,-0.010528,0.054824,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,10,1,1,people,0.366474,0.376287,0.009813,-0.03105,0.049151,-0.054509,0.08014,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,10,1,1,modules,0.366474,0.376287,0.009813,-0.026087,0.051965,-0.026087,0.051965,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,30,1,1,people,0.37202,0.378843,0.006822,-0.021129,0.036893,-0.056315,0.073168,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,30,1,1,modules,0.37202,0.378843,0.006822,-0.026187,0.042907,-0.026187,0.042907,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,30,1,1,people,0.382954,0.386296,0.003342,-0.029603,0.036119,-0.065049,0.072178,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,30,1,1,modules,0.382954,0.386296,0.003342,-0.028577,0.042259,-0.028577,0.042259,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,full,1,1,people,0.349568,0.368609,0.019041,-0.004012,0.044779,-0.04331,0.083146,includes 0: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,off,full,1,1,modules,0.349568,0.368609,0.019041,0.001014,0.036055,0.001014,0.036055,excludes 0
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,full,1,1,people,0.348642,0.380741,0.032099,0.009877,0.058025,-0.031481,0.098148,includes 0 for some pairings of classmates: not established
+res2net,ecapa1024,smallest to largest; architecture and corpus differ too,on,full,1,1,modules,0.348642,0.380741,0.032099,0.011806,0.04784,0.011806,0.04784,excludes 0
