@@ -33,6 +33,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest"]
 notebook = ["pandas", "ipykernel", "nbformat", "nbclient"]
+demo = ["sounddevice"]   # scripts/live_demo.py only
 
 [project.scripts]
 voicereg = "voicereg.cli:app"

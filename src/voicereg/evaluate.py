@@ -35,7 +35,7 @@ from scipy.optimize import linear_sum_assignment
 
 from voicereg.ingest import Roster
 from voicereg.registry import Registry
-from voicereg.roles import LinkRun, SessionInput, link_sessions, professors_of
+from voicereg.roles import LinkRun, SessionInput, Violation, link_sessions, professors_of
 from voicereg.session import Centroid
 from voicereg.verify import AmbiguousLink
 
@@ -352,6 +352,68 @@ def evaluate_professor(registry: Registry, roster: Roster) -> ProfessorReport:
 
 
 # --------------------------------------------------------------------------
+# 5b. By role, and the one-module rule for professors
+# --------------------------------------------------------------------------
+
+
+def roster_roles(roster: Roster) -> dict[str, str]:
+    """Each roster code's role, from the ROSTER, never from talk-time:
+    so a split by it measures recognition, not role inference."""
+    roles = {s: "student" for m in roster.modules.values() for s in m.students}
+    roles.update({p: "professor" for m in roster.modules.values() for p in m.professors})
+    return roles
+
+
+@dataclass(frozen=True)
+class RoleReport:
+    """Attendance and fragmentation split by roster role. A mean over an
+    empty group is None, never 0. The Jaccard means are over people
+    scored (missed ones count as 0); identities per person are over people
+    found, as FragmentationReport.factor is, so their group sizes differ."""
+
+    mean_jaccard_professors: float | None
+    mean_jaccard_students: float | None
+    n_professors_scored: int
+    n_students_scored: int
+    identities_per_professor: float | None
+    identities_per_student: float | None
+    n_professors_found: int
+    n_students_found: int
+
+
+def _mean(values: Sequence[float]) -> float | None:
+    return float(np.mean(values)) if values else None
+
+
+def evaluate_by_role(attendance: AttendanceReport, fragmentation: FragmentationReport,
+                     roster: Roster) -> RoleReport:
+    """Split evaluate_by_attendance() and detect_fragmentation() by role.
+    Adds nothing to them: the overall means are these, weighted by size."""
+    roles = roster_roles(roster)
+    scores = attendance.person_scores
+    jaccard = {r: [s for p, s in scores.items() if roles[p] == r] for r in ("professor", "student")}
+    pieces = {r: [len(c) for p, c in fragmentation.identities_of.items() if roles[p] == r]
+              for r in ("professor", "student")}
+    return RoleReport(
+        mean_jaccard_professors=_mean(jaccard["professor"]),
+        mean_jaccard_students=_mean(jaccard["student"]),
+        n_professors_scored=len(jaccard["professor"]),
+        n_students_scored=len(jaccard["student"]),
+        identities_per_professor=_mean(pieces["professor"]),
+        identities_per_student=_mean(pieces["student"]),
+        n_professors_found=len(pieces["professor"]),
+        n_students_found=len(pieces["student"]),
+    )
+
+
+def run_violations(run: LinkRun) -> tuple[Violation, ...]:
+    """Every match record_session() refused for giving a professor a
+    second module, over the whole walk. Codes are REGISTRY identities,
+    not roster people, though both look like P001."""
+    return tuple(v for r in run.records for v in r.violations)
+
+
+# --------------------------------------------------------------------------
 # 6. Threshold sweep
 # --------------------------------------------------------------------------
 
@@ -441,6 +503,8 @@ class Evaluation:
     fragmentation: FragmentationReport
     headcount: HeadcountReport
     professor: ProfessorReport
+    by_role: RoleReport
+    violations: tuple[Violation, ...]
 
 
 @dataclass(frozen=True, eq=False)
@@ -453,14 +517,18 @@ class Arm:
 
 def evaluate_run(run: LinkRun, roster: Roster) -> Evaluation:
     ids = [r.session_id for r in run.records]
+    attendance = evaluate_by_attendance(run.registry, roster, ids)
+    fragmentation = detect_fragmentation(run.registry, roster)
     return Evaluation(
         n_identities=len(run.registry),
-        attendance=evaluate_by_attendance(run.registry, roster, ids),
+        attendance=attendance,
         collisions=tuple(detect_collisions(run.registry, roster)),
         suspected=tuple(suspect_collisions(run.registry, roster)),
-        fragmentation=detect_fragmentation(run.registry, roster),
+        fragmentation=fragmentation,
         headcount=evaluate_headcount(run.records, roster),
         professor=evaluate_professor(run.registry, roster),
+        by_role=evaluate_by_role(attendance, fragmentation, roster),
+        violations=run_violations(run),
     )
 
 
@@ -604,8 +672,27 @@ def summary_rows(arms: Mapping[str, Arm]) -> list[dict[str, object]]:
             "professor_modules_verifiable": sum(m.verifiable for m in e.professor.modules),
             "professor_consistency": round(e.professor.consistency, 4),
             "collision_codes": " ".join(c.code for c in e.collisions),
+            "professor_modules_total": len(e.professor.modules),
+            **_role_columns(e.by_role),
+            "n_professor_rule_violations": len(e.violations),
+            "professor_rule_codes": ";".join(sorted({v.code for v in e.violations})),
         })
     return rows
+
+
+def _role_columns(r: RoleReport) -> dict[str, object]:
+    def rounded(x: float | None) -> float | None:
+        return None if x is None else round(x, 4)
+    return {
+        "mean_jaccard_professors": rounded(r.mean_jaccard_professors),
+        "mean_jaccard_students": rounded(r.mean_jaccard_students),
+        "n_professors_scored": r.n_professors_scored,
+        "n_students_scored": r.n_students_scored,
+        "identities_per_professor": rounded(r.identities_per_professor),
+        "identities_per_student": rounded(r.identities_per_student),
+        "n_professors_found": r.n_professors_found,
+        "n_students_found": r.n_students_found,
+    }
 
 
 def format_summary(arms: Mapping[str, Arm]) -> str:

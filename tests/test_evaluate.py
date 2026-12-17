@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from voicereg.cli import app
 from voicereg.evaluate import (
+    Arm,
     SweepPoint,
     ambiguous_links,
     baseline_run,
@@ -21,11 +22,15 @@ from voicereg.evaluate import (
     detect_collisions,
     detect_fragmentation,
     evaluate_by_attendance,
+    evaluate_by_role,
     evaluate_headcount,
     evaluate_professor,
     evaluate_run,
     plot_sweep,
     roster_discriminability,
+    roster_roles,
+    run_violations,
+    summary_rows,
     suspect_collisions,
     threshold_sweep,
     write_summary,
@@ -341,6 +346,73 @@ def test_ablation_outputs(tmp_path):
     with (tmp_path / "x" / "sweep.csv").open() as f:
         assert len(list(csv.DictReader(f))) == 16
     assert (tmp_path / "x" / "sweep.png").stat().st_size > 10_000
+
+
+# --------------------------------------------------------------------------
+# By role, and the one-module rule for professors
+# --------------------------------------------------------------------------
+
+
+def test_roles_come_from_the_roster():
+    assert roster_roles(ROSTER) == {p: "professor" if p[0] == "P" else "student" for p in PEOPLE}
+
+
+def test_role_split_of_a_perfect_registry():
+    r = make_registry(*perfect())
+    by = evaluate_by_role(evaluate_by_attendance(r, ROSTER, ALL), detect_fragmentation(r, ROSTER), ROSTER)
+    assert (by.mean_jaccard_professors, by.n_professors_scored) == (1.0, 3)
+    assert (by.mean_jaccard_students, by.n_students_scored) == (1.0, 3)
+    assert by.identities_per_professor == by.identities_per_student == 1.0
+
+
+def test_a_split_professor_shows_only_on_the_professor_side():
+    people = perfect()
+    people[0] = ("professor", "A1 A2")
+    r = make_registry(*people, ("professor", "A3"))  # P001 in two pieces
+    a, f = evaluate_by_attendance(r, ROSTER, ALL), detect_fragmentation(r, ROSTER)
+    by = evaluate_by_role(a, f, ROSTER)
+    assert by.identities_per_professor == pytest.approx(4 / 3) and by.identities_per_student == 1.0
+    assert by.mean_jaccard_professors == pytest.approx((2 / 3 + 1 + 1) / 3)
+    assert by.mean_jaccard_students == 1.0
+    # Nothing new: the overall means are the role means, weighted by size.
+    assert a.mean_jaccard_all_people == pytest.approx(
+        (by.mean_jaccard_professors * 3 + by.mean_jaccard_students * 3) / 6)
+    assert f.factor == pytest.approx(
+        (by.identities_per_professor * by.n_professors_found
+         + by.identities_per_student * by.n_students_found) / (by.n_professors_found + by.n_students_found))
+
+
+def test_an_empty_role_is_an_empty_cell_not_zero(tmp_path):
+    alone = Roster({"A": ModuleRoster(("P001",), frozenset())}, {f"A{i}": "A" for i in range(1, 4)})
+    arms = cohort_ablation(history(alone), alone, threshold=0.5)
+    row = summary_rows(arms)[0]
+    assert row["mean_jaccard_students"] is None and row["identities_per_student"] is None
+    assert row["n_students_scored"] == 0 and row["n_professors_scored"] == 1
+    write_summary(tmp_path / "summary.csv", arms)
+    with (tmp_path / "summary.csv").open() as f:
+        written = next(csv.DictReader(f))
+    assert written["mean_jaccard_students"] == "" and written["n_students_scored"] == "0"
+
+
+def test_refused_professor_matches_are_counted_not_prevented():
+    two = Roster({"A": ModuleRoster(("P001",), frozenset({"S001"})),
+                  "B": ModuleRoster(("P002",), frozenset({"S002"}))},
+                 {"A1": "A", "A2": "A", "B1": "B"})
+    voice = np.eye(8, dtype=np.float32)
+    def session(sid: str, lead: int, other: int) -> SessionInput:
+        return SessionInput(sid, sid[0], (Centroid(voice[lead], 10, 900.0, sid),
+                                          Centroid(voice[other], 10, 60.0, sid)))
+    # B1 is led by A's professor's voice: B has no cohort yet, so it is searched for.
+    run = link_sessions([session("A1", 0, 1), session("A2", 0, 1), session("B1", 0, 2)],
+                        threshold=0.5, relink=False)
+    found = run_violations(run)
+    assert len(found) == 1 and found[0].session_id == "B1"
+    professor = next(i.code for i in run.registry if i.role == "professor" and "A" in i.modules)
+    assert found[0].code == professor               # a registry code, not a roster one
+    assert sum(i.role == "professor" for i in run.registry) == 2  # still refused: a new identity
+    row = summary_rows({"x": Arm(0.5, run, evaluate_run(run, two))})[0]
+    assert row["n_professor_rule_violations"] == 1 and row["professor_rule_codes"] == professor
+    assert row["professor_modules_total"] == 2
 
 
 # --------------------------------------------------------------------------
