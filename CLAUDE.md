@@ -47,7 +47,9 @@ src/voicereg/
   verify.py     look up or listen to voices; the pipeline never reads it
   evaluate.py   roster-based metrics, collisions, threshold sweep
   intervals.py  resampled confidence intervals, paired encoder differences
+  folds.py      rolling-origin cross-validation of the threshold
   experiment.py grid runners
+  growth.py     before/after adding modules: same people, same sessions
   cli.py        the `voicereg` command
 
 ## Methodology
@@ -62,10 +64,14 @@ src/voicereg/
   splits, as they would in use. Never shuffle them.
 - Threshold tuned on the bootstrap split: the best mean Jaccard among
   thresholds that stay within a budget of SUSPECTED collisions
-  (`max_collisions`, default 1). Validation is scored. Final is held
+  (`max_collisions`, default 0). Validation is scored. Final is held
   back and scored ONCE (`--final`, which tunes on bootstrap + validation).
 - Every experiment walks sessions in date order from an empty registry.
   Nothing decided for a session is revised later.
+- Re-linking is a separate ARM: one `relink_history()` round on a copy of
+  the registry, after the walk. Its threshold comes from the tuning
+  sessions. Always report it beside "as linked", fragmentation and
+  suspected collisions both, never as a replacement.
 - Report linking quality (mean Jaccard), fragmentation and collisions
   together, never one number alone. Keep proven collisions apart from
   suspected ones, which leave out the roster's `cover_test_exclude`.
@@ -73,7 +79,16 @@ src/voicereg/
 - Report bootstrap intervals. Compare encoders by PAIRED differences on
   the same resampled people, with resampled modules as the robustness
   check. If an interval includes 0, say the difference is not established.
+- Cross-validate the threshold with ROLLING ORIGINS only: tune on each
+  module's first k sessions, score the next. Never plain k-fold, and
+  never with the final split. Report the spread next to the bootstrap:
+  folds vary threshold and sessions, the bootstrap varies people.
 - `references/` is a lookup key for a human, never a pipeline input.
+- Adding modules asks TWO questions, never one difference of headlines:
+  (a) `voicereg growth`: the old people on the old sessions, walked without
+  and with the new modules, paired by person; (b) `voicereg experiment` on
+  the larger dataset, a new headline that replaces the old one. Keep the
+  tuning rule (cover_test_exclude) the same on both sides of (a).
 
 ## Style
 Python 3.11, type hints, pathlib, dataclasses. Small pure functions.

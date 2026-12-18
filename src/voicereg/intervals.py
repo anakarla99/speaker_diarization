@@ -29,7 +29,8 @@ always drawn together.
 
 NOT COVERED: the linking, the threshold and the pairing of identities with
 people are held fixed. Other recordings of the same people would add
-variation that these intervals do not show.
+variation that these intervals do not show. folds.py varies the threshold
+and the sessions, with the people fixed.
 """
 
 from __future__ import annotations
@@ -151,12 +152,15 @@ def paired_differences(cells: Mapping[str, Mapping[CellKey, PersonScores]], resa
                         "encoder_a": a, "encoder_b": b, "contrast": contrast,
                         "cohort_prior": cohort, "length_cap_s": cap, "max_collisions": budget,
                         "n_settings": len(rows_of), "resampled": by,
-                        **_difference(xa[rows_of], xb[rows_of], resampling, by),
+                        **paired_difference(xa[rows_of], xb[rows_of], resampling, by),
                     })
     return rows
 
 
-def _difference(xa: np.ndarray, xb: np.ndarray, resampling: Resampling, by: str) -> dict[str, object]:
+def paired_difference(xa: np.ndarray, xb: np.ndarray, resampling: Resampling,
+                      by: str) -> dict[str, object]:
+    """b - a, each person's scores averaged over the rows (settings) first.
+    Both have one column per person of `resampling`, in its order."""
     def ranked(x: np.ndarray, reverse: bool = False) -> np.ndarray:
         return np.mean([resampling.rank_ties(row, reverse) for row in x], axis=0)
 
@@ -181,4 +185,8 @@ def describe(rows: Sequence[Mapping[str, object]]) -> list[str]:
         lines.append(f"{r['encoder_a']} -> {r['encoder_b']} ({r['contrast']}), budget {r['max_collisions']}, "
                      f"resampling {r['resampled']}: {r['diff']:+.3f} "
                      f"[{r['diff_lo']:+.3f}, {r['diff_hi']:+.3f}] {r['verdict'].upper()}")
+        if r.get("n_folds") and r["resampled"] == RESAMPLED[0]:
+            lines.append(f"    over {r['n_folds']} rolling origins: {r['diff_folds_min']:+.3f} to "
+                         f"{r['diff_folds_max']:+.3f}, positive in {r['n_folds_positive']}; by the "
+                         f"threshold alone: {r['diff_folds_fixed_min']:+.3f} to {r['diff_folds_fixed_max']:+.3f}")
     return lines

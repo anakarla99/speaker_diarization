@@ -1,0 +1,3 @@
+question,n_modules,n_sessions,n_people,n_unique_signatures,cover_test_exclude,pairs_all,proven_revealable_all,pairs_all_without_excluded,suspected_revealable_all,pairs_students,proven_revealable_students,pairs_students_without_excluded,suspected_revealable_students
+"a: before's sessions and people, both arms",10,58,90,24,,4005,0,4005,0,3003,0,3003,0
+b: after's sessions and people,13,76,111,33,,6105,2302,6105,2302,4656,1840,4656,1840

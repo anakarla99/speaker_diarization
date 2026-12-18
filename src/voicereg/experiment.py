@@ -34,6 +34,22 @@ INTERVALS. jaccard_lo and jaccard_hi are the 95% bootstrap interval of
 `mean_jaccard_all_people`, drawing people; the *_modules columns draw whole
 modules instead. Differences between encoders are paired, in a second file,
 <out>_paired.csv. See intervals.py. Scores of single people stay in memory.
+
+FOLDS. A dev run also tunes and scores each cell at every rolling origin of
+the non-final sessions: <out>_folds.csv, with the spread in the *_folds*
+columns of the other two files. It covers the choice of threshold and
+sessions, which the bootstrap holds fixed. See folds.py. Not with --final.
+
+RE-LINKING. An arm beside the walk, never part of it: once the walk is over,
+ONE relink_history() round merges mutually nearest identities in a copy of
+the registry. <out>_relinked.csv puts "linked" (the same numbers as here)
+next to "relinked". Its threshold comes from the tuning sessions, under the
+same collision budget, by two rules with a row each (`relink_rule`):
+  best_quality  best mean Jaccard, as for linking; often this merges nothing
+  most_merging  fewest identities the budget allows: the trade at full size
+The merges themselves do use everything heard so far, the
+scored sessions too: this describes a registry after maintenance, not the
+decisions made while the sessions arrived.
 """
 
 from __future__ import annotations
@@ -50,6 +66,7 @@ from voicereg.encoders import SpeakerEncoder
 from voicereg.evaluate import (
     DEFAULT_MAX_COLLISIONS,
     DEFAULT_THRESHOLDS,
+    choose_most_merging,
     choose_threshold,
     detect_collisions,
     detect_fragmentation,
@@ -57,6 +74,7 @@ from voicereg.evaluate import (
     evaluate_headcount,
     evaluate_professor,
     quiet_linking,
+    relink_sweep,
     suspect_collisions,
     threshold_sweep,
     true_signatures,
@@ -68,6 +86,7 @@ from voicereg.extract import (
     l2_normalise,
     vad_folder,
 )
+from voicereg.folds import Fold, paired_spread, rolling_origins, run_folds, spread
 from voicereg.ingest import Roster, SessionMeta, Splits
 from voicereg.intervals import (
     CellKey,
@@ -78,7 +97,8 @@ from voicereg.intervals import (
     make_resampling,
     paired_differences,
 )
-from voicereg.roles import LinkRun, SessionInput, link_sessions
+from voicereg.registry import Registry
+from voicereg.roles import LinkRun, SessionInput, link_sessions, relinked
 from voicereg.session import Centroid, cluster_session, uninterrupted_runs
 
 log = logging.getLogger(__name__)
@@ -187,20 +207,66 @@ def person_scores(run: LinkRun, roster: Roster) -> dict[str, float]:
 
 def roster_metrics(run: LinkRun, roster: Roster) -> dict[str, object]:
     """State of the registry after the last session, judged by attendance."""
-    attendance = evaluate_by_attendance(run.registry, roster, [r.session_id for r in run.records])
-    fragmentation = detect_fragmentation(run.registry, roster)
-    n_collisions = len(detect_collisions(run.registry, roster))
-    n_suspected = len(suspect_collisions(run.registry, roster))
+    return registry_metrics(run.registry, roster, [r.session_id for r in run.records])
+
+
+def registry_metrics(registry: Registry, roster: Roster,
+                     session_ids: Collection[str]) -> dict[str, object]:
+    """roster_metrics() of any registry, judged on `session_ids`. For a
+    subset of a walk, pass Registry.scoring_view() of it, or fragmentation
+    and collisions would still see the other sessions."""
+    attendance = evaluate_by_attendance(registry, roster, session_ids)
+    fragmentation = detect_fragmentation(registry, roster)
+    n_collisions = len(detect_collisions(registry, roster))
+    n_suspected = len(suspect_collisions(registry, roster))
     return {
         "mean_jaccard_matched": attendance.mean_jaccard,
         "mean_jaccard_all_people": attendance.mean_jaccard_all_people,
-        "n_identities": len(run.registry),
+        "n_identities": len(registry),
         "n_collisions_detected": n_collisions,  # proven; a lower bound, see evaluate.py
         "n_collisions_suspected": n_suspected,
-        "collision_rate_roster": _ratio(n_collisions, len(run.registry)),
+        "collision_rate_roster": _ratio(n_collisions, len(registry)),
         "fragmentation_rate_roster": _ratio(fragmentation.n_fragmented,
                                             len(fragmentation.identities_of)),
+        "identities_per_person": fragmentation.factor,  # per person found
     }
+
+
+RELINK_METRICS = (
+    "n_identities", "identities_per_person", "fragmentation_rate_roster", "n_collisions_suspected",
+    "n_collisions_detected", "mean_jaccard_all_people", "jaccard_lo", "jaccard_hi",
+)
+
+
+RELINK_RULES = {"best_quality": choose_threshold, "most_merging": choose_most_merging}
+
+
+def relink_arms(run: LinkRun, tuning: LinkRun, roster: Roster, thresholds: Sequence[float],
+                max_collisions: int, resampling: Resampling) -> list[dict[str, object]]:
+    """The registry as linked and after one re-linking round, side by side.
+    One row per rule; each re-links the registry as linked, not the other's.
+
+    `tuning` is the walk over the tuning sessions alone. It decides the
+    re-linking threshold. If no merge helps there, the highest threshold
+    wins and nothing is merged.
+    """
+    def measure(r: LinkRun) -> dict[str, object]:
+        return {**roster_metrics(r, roster), **cell_intervals(person_scores(r, roster), resampling)}
+
+    points, before, rows = relink_sweep(tuning, roster, thresholds), measure(run), []
+    for rule, choose in RELINK_RULES.items():
+        threshold = choose(points, max_collisions=max_collisions)
+        with quiet_linking():
+            merged = relinked(run, threshold=threshold)
+        after = measure(merged)
+        rows.append({
+            "relink_rule": rule,
+            "relink_threshold": threshold,
+            "n_merges": len(run.registry) - len(merged.registry),
+            **{f"{m}_{arm}": values[m] for m in RELINK_METRICS
+               for arm, values in (("linked", before), ("relinked", after))},
+        })
+    return rows
 
 
 def suspected_from_scoring(run: LinkRun, roster: Roster, scored: Collection[str]) -> int:
@@ -256,7 +322,10 @@ def run_cells(encoder: str, sessions: Iterable[EncodedSession], roster: Roster, 
               thresholds: Sequence[float] = DEFAULT_THRESHOLDS,
               max_collisions: Sequence[int] = (DEFAULT_MAX_COLLISIONS,),
               resampling: Resampling | None = None,
-              scores: MutableMapping[CellKey, PersonScores] | None = None) -> list[dict[str, object]]:
+              scores: MutableMapping[CellKey, PersonScores] | None = None,
+              folds: Sequence[Fold] = (),
+              fold_rows: list[dict[str, object]] | None = None,
+              relink_rows: list[dict[str, object]] | None = None) -> list[dict[str, object]]:
     """All cells of one encoder. The sessions may come in any order.
 
     Each cell has its own threshold, tuned on `tune_ids`: cap and cohort
@@ -269,6 +338,9 @@ def run_cells(encoder: str, sessions: Iterable[EncodedSession], roster: Roster, 
 
     Pass the same `resampling` for every encoder, or they cannot be compared
     on the same draws. `scores`, if given, is filled with each cell's scores.
+    `folds` adds the spread over them to each row, and one row per cell and
+    fold to `fold_rows` if given. `relink_rows`, if given, gets one row per
+    cell and re-linking rule comparing the registry before and after re-linking.
     """
     tune_ids, scored_ids = set(tune_ids), set(scored_ids)
     if tune_ids & scored_ids:
@@ -305,6 +377,16 @@ def run_cells(encoder: str, sessions: Iterable[EncodedSession], roster: Roster, 
                 of_people = person_scores(run, roster)
                 if scores is not None:
                     scores[cell["cohort_prior"], cell["length_cap_s"], budget] = of_people
+                if relink_rows is not None:
+                    with quiet_linking():
+                        tuned = link_sessions(tuning, threshold=threshold, use_cohort=use_cohort,
+                                              relink=False, professor_counts=roster.professor_counts())
+                    relink_rows += [{**cell, "max_collisions": budget, "threshold": threshold, **r}
+                                    for r in relink_arms(run, tuned, roster, thresholds, budget, resampling)]
+                of_folds = run_folds(history, roster, folds, thresholds, use_cohort=use_cohort,
+                                     max_collisions=budget) if folds else []
+                if fold_rows is not None:
+                    fold_rows += [{**cell, "max_collisions": budget, **r} for r in of_folds]
                 rows.append({
                     **cell,
                     "max_collisions": budget,
@@ -313,6 +395,7 @@ def run_cells(encoder: str, sessions: Iterable[EncodedSession], roster: Roster, 
                     "voices_reaching_cap": float(np.mean(long_enough)),
                     **roster_metrics(run, roster),
                     **cell_intervals(of_people, resampling),
+                    **(spread(of_folds) if folds else {}),
                     "n_collisions_suspected_tuning": next(
                         p.n_collisions_suspected for p in points if p.threshold == threshold),
                     "n_collisions_suspected_scored": suspected_from_scoring(run, roster, scored_ids),
@@ -365,7 +448,9 @@ def run_grid(encoders: Sequence[str], splits: Splits, roster: Roster, *,
              caps: Sequence[float | None] = LENGTH_CAPS,
              max_collisions: Sequence[int] = (DEFAULT_MAX_COLLISIONS,)) -> list[dict[str, object]]:
     """Run every cell and write `out_csv`, and the paired differences between
-    encoders to `paired_path(out_csv)` if a controlled pair was run.
+    encoders to `<out>_paired.csv` if a controlled pair was run. Without
+    `final`, also the rolling-origin folds to `<out>_folds.csv`. The
+    re-linking arm goes to `<out>_relinked.csv`.
 
     Without `final`, the final split is not scored or even extracted.
     With it, everything that can fail is tried before anything is scored,
@@ -394,6 +479,9 @@ def run_grid(encoders: Sequence[str], splits: Splits, roster: Roster, *,
 
     resampling = make_resampling(roster, {m.session_id for m in metas})
     scores: dict[str, dict[CellKey, PersonScores]] = {}
+    folds = [] if final else rolling_origins(metas)
+    fold_rows: list[dict[str, object]] = []
+    relink_rows: list[dict[str, object]] = []
     rows: list[dict[str, object]] = []
     partial = out_csv.with_name(out_csv.name + ".partial")
     for name in encoders:
@@ -407,7 +495,8 @@ def run_grid(encoders: Sequence[str], splits: Splits, roster: Roster, *,
         cells = run_cells(name, sessions, roster, caps=caps, max_collisions=max_collisions,
                           tune_ids={m.session_id for m in tune},
                           scored_ids={m.session_id for m in scored},
-                          resampling=resampling, scores=scores.setdefault(name, {}))
+                          resampling=resampling, scores=scores.setdefault(name, {}),
+                          folds=folds, fold_rows=fold_rows, relink_rows=relink_rows)
         rows += [{"scored_split": "final" if final else "validation", **cell, **sizes[name]}
                  for cell in cells]
         write_rows(partial, rows)
@@ -417,18 +506,18 @@ def run_grid(encoders: Sequence[str], splits: Splits, roster: Roster, *,
                            "nothing written")
     partial.replace(out_csv)
 
-    paired_csv = paired_path(out_csv)
-    paired_csv.unlink(missing_ok=True)  # one from an earlier grid would not match these rows
     paired = paired_differences(scores, resampling)
-    if paired:
-        write_rows(paired_csv, paired)
-        for line in describe(paired):
-            log.info(line)
+    if folds:
+        paired = [{**r, **paired_spread(fold_rows, r["encoder_a"], r["encoder_b"], r["max_collisions"],
+                                        r["cohort_prior"], r["length_cap_s"])} for r in paired]
+    for suffix, extra in (("paired", paired), ("folds", fold_rows), ("relinked", relink_rows)):
+        path = out_csv.with_name(f"{out_csv.stem}_{suffix}.csv")
+        path.unlink(missing_ok=True)  # one from an earlier grid would not match these rows
+        if extra:
+            write_rows(path, extra)
+    for line in describe(paired):
+        log.info(line)
     return rows
-
-
-def paired_path(out_csv: Path) -> Path:
-    return out_csv.with_name(f"{out_csv.stem}_paired.csv")
 
 
 def write_rows(path: Path, rows: Sequence[Mapping[str, object]]) -> None:

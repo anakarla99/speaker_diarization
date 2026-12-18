@@ -296,10 +296,12 @@ def test_a_module_may_have_several_professors(tmp_path):
         r.module_of("S001")
 
 
-def test_a_professor_has_one_module(tmp_path):
+def test_a_professor_may_teach_several_modules(tmp_path):
     twice = {**ROSTER, "MOD_D": {"professors": ["P005", "P002"], "students": ["S004"]}}
-    with pytest.raises(ValueError, match="P002 is a professor of several modules"):
-        load_roster(write_data(tmp_path, twice))
+    r = load_roster(write_data(tmp_path, twice))
+    assert r.modules_of("P002") == {"MOD_B", "MOD_D"}
+    with pytest.raises(AssertionError, match="P002 is a professor of several modules"):
+        r.module_of("P002")
     r = Roster({m: ModuleRoster(("P002",), frozenset({"S001"})) for m in "AB"}, {})
     with pytest.raises(AssertionError, match="P002"):
         r.module_of("P002")

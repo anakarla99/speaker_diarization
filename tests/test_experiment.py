@@ -143,7 +143,7 @@ def test_grid_has_one_row_per_cell_and_clean_voices_score_perfectly():
     assert [(r["length_cap_s"], r["cohort_prior"]) for r in rows] == [
         (c, p) for c in ("1", "3", "10", "30", "full") for p in ("off", "on")]
     for r in rows:
-        assert r["max_collisions"] == 1 and r["n_sessions_scored"] == 3
+        assert r["max_collisions"] == 0 and r["n_sessions_scored"] == 3
     assert rows[-2]["mean_jaccard_all_people"] == 1 and rows[-2]["n_identities"] == 6
 
 
@@ -244,12 +244,12 @@ def test_each_cap_and_cohort_is_swept_once_whatever_the_budgets(monkeypatch):
         assert [r["max_collisions"] for r in rows] == [*budgets] * 4
 
 
-def test_budget_one_is_the_default_and_matches_a_separate_computation():
+def test_budget_zero_is_the_default_and_matches_a_separate_computation():
     sessions = make_sessions(noise=2.5)  # noisy enough for budgets to matter
     thresholds = np.arange(0, 1, 0.05)
     rows = run(sessions, caps=[3.0], thresholds=thresholds, max_collisions=(0, 1, 2, 3))
     default = run(sessions, caps=[3.0], thresholds=thresholds)
-    assert [r for r in rows if r["max_collisions"] == 1] == default
+    assert [r for r in rows if r["max_collisions"] == 0] == default
     assert len({r["threshold"] for r in rows if r["cohort_prior"] == "off"}) == 4
 
     history = [SessionInput(s.meta.session_id, s.meta.module_id, ex.capped_centroids(s, 3.0))
@@ -257,7 +257,7 @@ def test_budget_one_is_the_default_and_matches_a_separate_computation():
     tuning = [h for h in history if h.session_id in TUNE]
     for r, use_cohort in zip(default, (False, True), strict=True):
         points = ex.threshold_sweep(tuning, ROSTER, thresholds, use_cohort=use_cohort)
-        assert r["threshold"] == ex.choose_threshold(points, max_collisions=1)
+        assert r["threshold"] == ex.choose_threshold(points, max_collisions=0)
         alone = link_sessions(history, threshold=r["threshold"], use_cohort=use_cohort, relink=False,
                               professor_counts=ROSTER.professor_counts())
         expected = ex.roster_metrics(alone, ROSTER)
@@ -363,10 +363,11 @@ def test_dev_run_never_needs_the_final_split(project):
     assert "3 most recent sessions held back" in out.output and "FINAL RUN" not in out.output
     rows = read(project / "results" / "experiments.csv")
     assert len(rows) == 10 and {r["scored_split"] for r in rows} == {"validation"}
-    assert {r["max_collisions"] for r in rows} == {"1"}
+    assert {r["max_collisions"] for r in rows} == {"0"}
     assert all(r["params"] == "1" and r["mean_jaccard_matched"] for r in rows)
     assert all(r["professor_accuracy_roster"] and r["headcount_within_bound"] for r in rows)
-    assert {p.name for p in (project / "results").iterdir()} == {"encoder_sizes.csv", "experiments.csv"}
+    assert {p.name for p in (project / "results").iterdir()} == {
+        "encoder_sizes.csv", "experiments.csv", "experiments_folds.csv", "experiments_relinked.csv"}
 
 
 def test_cli_passes_the_budgets_through(project):
@@ -391,6 +392,7 @@ def test_final_run_is_loud_and_happens_once(project):
     rows = read(final_csv)
     assert {(r["scored_split"], r["n_sessions_tuned"], r["n_sessions_scored"]) for r in rows} == {
         ("final", "12", "3")}
+    assert not list((project / "results").glob("*_folds.csv"))  # folds belong to dev runs
     before = final_csv.read_bytes()
     out = invoke(project, "--final")
     assert out.exit_code == 1 and "already been scored" in out.output
@@ -427,6 +429,63 @@ def test_missing_sizes_are_reported(project):
 
 
 # --------------------------------------------------------------------------
+# Re-linking arm
+# --------------------------------------------------------------------------
+
+
+def test_relinking_arm_changes_nothing_in_the_walk_and_reports_both():
+    sessions, arms = make_sessions(noise=2.5), []
+    thresholds = np.arange(0, 1.01, 0.05)
+    plain = run(sessions, caps=[3.0, None], thresholds=thresholds)
+    assert run(sessions, caps=[3.0, None], thresholds=thresholds, relink_rows=arms) == plain
+    assert [a["relink_rule"] for a in arms] == ["best_quality", "most_merging"] * len(plain)
+    assert all(b["n_merges"] >= a["n_merges"] for a, b in zip(arms[::2], arms[1::2]))
+    for a, row in zip(arms, [r for r in plain for _ in range(2)], strict=True):
+        for m in ex.RELINK_METRICS:
+            assert a[f"{m}_linked"] == row[m]
+        assert a["n_identities_relinked"] == a["n_identities_linked"] - a["n_merges"]
+    assert any(a["n_merges"] for a in arms)  # or the test shows nothing
+
+
+def test_relinking_runs_once_per_rule_after_the_walk_with_a_threshold_from_tuning(monkeypatch):
+    sessions = make_sessions(noise=2.5)
+    seen = []
+    relinked = ex.relinked
+    monkeypatch.setattr(ex, "relinked", lambda r, **k: seen.append(
+        ({x.session_id for x in r.records}, k["threshold"])) or relinked(r, **k))
+    arms = []
+    run(sessions, caps=[3.0], relink_rows=arms)
+    assert [s for s, _ in seen] == [TUNE | SCORED] * 4  # 2 cells x 2 rules, never mid-walk
+
+    # Other voices in the scored sessions: both thresholds must stay the same.
+    rng = np.random.default_rng(11)
+
+    def scramble(s):
+        if s.meta.session_id not in SCORED:
+            return s
+        x = rng.standard_normal(s.windows.embeddings.shape)
+        x = (x / np.linalg.norm(x, axis=1, keepdims=True)).astype(np.float32)
+        return replace(s, windows=replace(s.windows, embeddings=x))
+    other = []
+    run([scramble(s) for s in sessions], caps=[3.0], relink_rows=other)
+    assert [(a["threshold"], a["relink_threshold"]) for a in arms] == [
+        (a["threshold"], a["relink_threshold"]) for a in other]
+    assert arms != other
+
+
+def test_relinking_leaves_the_original_registry_alone():
+    from voicereg.registry import Registry
+    from voicereg.roles import LinkRun, SessionRecord, relinked
+
+    registry, v = Registry(), np.eye(4)[0]
+    registry.add(v, "A1", "A", "student"), registry.add(v, "B1", "B", "student")
+    before = LinkRun(registry, tuple(SessionRecord(s, s[0], (), ()) for s in ("A1", "B1")))
+    after = relinked(before, threshold=0.5)
+    assert (len(before.registry), len(after.registry)) == (2, 1)
+    assert [len(i.centroids) for i in before.registry] == [1, 1]
+
+
+# --------------------------------------------------------------------------
 # Intervals
 # --------------------------------------------------------------------------
 
@@ -436,7 +495,7 @@ def test_every_cell_has_an_interval_around_its_mean_over_people():
     rows = run(make_sessions(noise=2.5), caps=[3.0, None], scores=cells)
     assert len(cells) == len(rows) == 4
     for r in rows:
-        people = cells[r["cohort_prior"], r["length_cap_s"], 1]
+        people = cells[r["cohort_prior"], r["length_cap_s"], r["max_collisions"]]
         assert len(people) == 6
         assert np.mean(list(people.values())) == pytest.approx(r["mean_jaccard_all_people"])
         for suffix in ("", "_modules"):
@@ -455,6 +514,7 @@ def test_grid_writes_paired_differences_but_no_single_person(project):
     paired = project / "results" / "out_paired.csv"
     rows = read(paired)
     assert len(rows) == 2 * (1 + 10) and {float(r["diff"]) for r in rows} == {0.0}
+    assert {(r["n_folds"], float(r["diff_folds_min"]), float(r["diff_folds_max"])) for r in rows} == {("2", 0, 0)}
     assert all(r["verdict"].endswith("not established") for r in rows)
     for path in (paired, args["out_csv"]):
         assert not any(code in path.read_text() for code in ("P001", "S001"))
@@ -462,3 +522,14 @@ def test_grid_writes_paired_differences_but_no_single_person(project):
     # A later grid without a pair must not leave the old differences behind.
     ex.run_grid(["campplus"], SPLITS, ROSTER, load_encoder=None, **args)
     assert not paired.exists()
+
+
+def test_cli_budget_defaults_follow_the_constant():
+    import inspect
+
+    from voicereg import cli
+    from voicereg.evaluate import DEFAULT_MAX_COLLISIONS
+
+    for command, as_text in ((cli.experiment, True), (cli.growth, False)):
+        default = inspect.signature(command).parameters["max_collisions"].default.default
+        assert default == (str(DEFAULT_MAX_COLLISIONS) if as_text else DEFAULT_MAX_COLLISIONS)

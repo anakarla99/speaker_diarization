@@ -309,8 +309,8 @@ def experiment(
     final: bool = typer.Option(False, "--final", help="Score the held-back sessions. ONCE."),
     encoders: str = typer.Option("", help="Comma-separated names; default: the six of the grid."),
     max_collisions: str = typer.Option(
-        "1", help="Comma-separated budgets: suspected merges tolerated while tuning the threshold. "
-                  "One row per value."),
+        "0", help="Comma-separated budgets: suspected merges tolerated while tuning the threshold. "
+                  "One row per value. Default: evaluate.DEFAULT_MAX_COLLISIONS."),
     device: str = typer.Option("auto", help="auto, cpu or cuda; only for missing embeddings."),
     config: Path = typer.Option(DEFAULT_CONFIG, help="YAML config file."),
 ) -> None:
@@ -352,6 +352,56 @@ def experiment(
     if not final:
         typer.echo(f"{len(splits.final)} most recent sessions held back: not extracted, not scored.")
     typer.echo(f"{len(rows)} cells written to {out}")
+
+
+@app.command()
+def growth(
+    before: Path = typer.Option(..., help="Config of the dataset BEFORE the new modules."),
+    encoders: str = typer.Option("", help="Comma-separated names; default: the six of the grid."),
+    max_collisions: int = typer.Option(0, min=0, help="Suspected merges tolerated while tuning."),
+    device: str = typer.Option("auto", help="auto, cpu or cuda; only for missing embeddings."),
+    config: Path = typer.Option(DEFAULT_CONFIG, help="Config of the dataset AFTER; results go "
+                                                     "to its results_dir."),
+) -> None:
+    """Does more data help the people already there? Scores before's people
+    on before's sessions, walked without and with the new modules.
+
+    The larger population is scored by `voicereg experiment` on the after
+    config: a new headline, not a difference from the old one.
+    """
+    import logging
+
+    from voicereg import encoders as enc
+    from voicereg import experiment as ex
+    from voicereg import growth as gr
+    from voicereg.extract import WindowParams
+    from voicereg.ingest import load_roster, load_sessions_index, make_splits, validate_data
+
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+    logging.getLogger("voicereg.growth").setLevel(logging.INFO)
+    try:
+        _check_device(device)
+        names = [enc.resolve_name(n) for n in encoders.split(",") if n.strip()]
+        names = list(dict.fromkeys(names)) or list(ex.GRID_ENCODERS)
+        datasets = []
+        for path in (before, config):
+            folder = load_settings(path).sessions_dir
+            validate_data(folder / "sessions.yaml", folder / "roster.yaml")
+            datasets.append(gr.Dataset(make_splits(load_sessions_index(folder / "sessions.yaml")),
+                                       load_roster(folder / "roster.yaml", folder / "sessions.yaml")))
+        settings = load_settings(config)
+        out = settings.results_dir / "growth.csv"
+        device = _resolve_device(device)
+        rows = gr.run_growth(
+            names, *datasets, out_csv=out, budget=max_collisions,
+            params=WindowParams(settings.window_s, settings.hop_s, settings.min_speech),
+            cache_dir=settings.cache_dir, device=device,
+            load_encoder=lambda n: enc.load_encoder(n, device=device, models_dir=settings.models_dir),
+        )
+    except (OSError, ValueError, KeyError, RuntimeError, ImportError) as exc:
+        typer.echo(f"growth failed: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(f"{len(rows)} cells written to {out}, with _paired, _groups and _power next to it")
 
 
 if __name__ == "__main__":

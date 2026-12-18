@@ -1,0 +1,45 @@
+encoder,arm_a,arm_b,contrast,cohort_prior,length_cap_s,max_collisions,n_settings,resampled,jaccard_a,jaccard_b,diff,diff_lo,diff_hi,diff_lo_widest,diff_hi_widest,verdict
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,all,all,1,10,people,0.267106,0.228871,-0.038235,-0.047962,-0.028576,-0.08712,0.008332,includes 0 for some pairings of classmates: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,all,all,1,10,modules,0.267106,0.228871,-0.038235,-0.053297,-0.029131,-0.053297,-0.029131,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,1,1,1,people,0.170717,0.146686,-0.024031,-0.037342,-0.011601,-0.041053,-0.00653,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,1,1,1,modules,0.170717,0.146686,-0.024031,-0.044139,-0.011216,-0.044139,-0.011216,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,1,1,1,people,0.259185,0.176,-0.083185,-0.109449,-0.06056,-0.117287,-0.052185,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,1,1,1,modules,0.259185,0.176,-0.083185,-0.117301,-0.059361,-0.117301,-0.059361,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,3,1,1,people,0.237861,0.199006,-0.038854,-0.059969,-0.016692,-0.086105,0.009541,includes 0 for some pairings of classmates: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,3,1,1,modules,0.237861,0.199006,-0.038854,-0.065365,-0.011704,-0.065365,-0.011704,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,3,1,1,people,0.29046,0.224038,-0.066422,-0.095,-0.037451,-0.124892,-0.008671,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,3,1,1,modules,0.29046,0.224038,-0.066422,-0.107833,-0.028395,-0.107833,-0.028395,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,10,1,1,people,0.254863,0.203126,-0.051736,-0.07307,-0.031247,-0.10683,0.005751,includes 0 for some pairings of classmates: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,10,1,1,modules,0.254863,0.203126,-0.051736,-0.080462,-0.034321,-0.080462,-0.034321,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,10,1,1,people,0.292257,0.2577,-0.034557,-0.057631,-0.012691,-0.093003,0.02388,includes 0 for some pairings of classmates: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,10,1,1,modules,0.292257,0.2577,-0.034557,-0.062072,-0.019557,-0.062072,-0.019557,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,30,1,1,people,0.296039,0.230586,-0.065453,-0.091534,-0.038756,-0.126374,-0.006033,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,30,1,1,modules,0.296039,0.230586,-0.065453,-0.095428,-0.040385,-0.095428,-0.040385,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,30,1,1,people,0.307405,0.307405,0.0,0.0,0.0,-0.065528,0.065743,includes 0: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,30,1,1,modules,0.307405,0.307405,0.0,0.0,0.0,-0.0,0.0,includes 0: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,full,1,1,people,0.277522,0.259411,-0.018112,-0.041848,0.003638,-0.086918,0.046066,includes 0: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,off,full,1,1,modules,0.277522,0.259411,-0.018112,-0.037281,-0.005502,-0.037281,-0.005502,excludes 0
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,full,1,1,people,0.284752,0.284752,0.0,0.0,0.0,-0.064815,0.063889,includes 0: not established
+res2net,before,after,new modules join the walk; each walk tuned on its own bootstrap,on,full,1,1,modules,0.284752,0.284752,0.0,0.0,0.0,-0.0,0.0,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,all,all,1,10,people,0.267106,0.269229,0.002123,-0.001331,0.005689,-0.049616,0.051149,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,all,all,1,10,modules,0.267106,0.269229,0.002123,-0.000932,0.004119,-0.000932,0.004119,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,1,1,1,people,0.170717,0.169244,-0.001473,-0.007047,0.003139,-0.016968,0.013199,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,1,1,1,modules,0.170717,0.169244,-0.001473,-0.006143,0.000819,-0.006143,0.000819,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,1,1,1,people,0.259185,0.267108,0.007923,-0.006953,0.025346,-0.028786,0.047374,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,1,1,1,modules,0.259185,0.267108,0.007923,-0.007882,0.020051,-0.007882,0.020051,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,3,1,1,people,0.237861,0.234829,-0.003032,-0.009619,0.001735,-0.053788,0.047951,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,3,1,1,modules,0.237861,0.234829,-0.003032,-0.009527,0.00189,-0.009527,0.00189,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,3,1,1,people,0.29046,0.305771,0.015311,-0.004198,0.033918,-0.048313,0.078817,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,3,1,1,modules,0.29046,0.305771,0.015311,0.000884,0.026499,0.000884,0.026499,excludes 0
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,10,1,1,people,0.254863,0.254963,0.0001,-0.007427,0.007954,-0.059312,0.061672,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,10,1,1,modules,0.254863,0.254963,0.0001,-0.003919,0.003029,-0.003919,0.003029,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,10,1,1,people,0.292257,0.296793,0.004536,0.0,0.010502,-0.053703,0.063647,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,10,1,1,modules,0.292257,0.296793,0.004536,0.000201,0.008516,0.000201,0.008516,excludes 0
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,30,1,1,people,0.296039,0.293925,-0.002115,-0.009543,0.004412,-0.066226,0.062243,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,30,1,1,modules,0.296039,0.293925,-0.002115,-0.007365,0.003658,-0.007365,0.003658,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,30,1,1,people,0.307405,0.307405,0.0,0.0,0.0,-0.065528,0.065743,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,30,1,1,modules,0.307405,0.307405,0.0,0.0,0.0,-0.0,0.0,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,full,1,1,people,0.277522,0.2775,-2.3e-05,-0.009224,0.008064,-0.063439,0.060762,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,off,full,1,1,modules,0.277522,0.2775,-2.3e-05,-0.006442,0.005079,-0.006442,0.005079,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,full,1,1,people,0.284752,0.284752,0.0,0.0,0.0,-0.064815,0.063889,includes 0: not established
+res2net,before,after_same_threshold,new modules join the walk; threshold held at before's,on,full,1,1,modules,0.284752,0.284752,0.0,0.0,0.0,-0.0,0.0,includes 0: not established

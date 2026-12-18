@@ -1,0 +1,4 @@
+encoder,group,n_people,n_settings,mean_jaccard_all_people_before,mean_jaccard_all_people_after,mean_jaccard_all_people_after_same_threshold,diff_after,diff_after_same_threshold
+res2net,everyone,90,10,0.267106,0.228871,0.269229,-0.038235,0.002123
+res2net,also_in_new_modules,18,10,0.249722,0.199434,0.257159,-0.050287,0.007438
+res2net,only_in_old_modules,72,10,0.271452,0.23623,0.272246,-0.035222,0.000794

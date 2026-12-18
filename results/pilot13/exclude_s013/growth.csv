@@ -1,0 +1,11 @@
+encoder,cohort_prior,length_cap_s,max_collisions,threshold_before,mean_jaccard_all_people_before,identities_per_person_before,fragmentation_rate_roster_before,n_identities_before,n_collisions_suspected_before,n_collisions_detected_before,threshold_after,mean_jaccard_all_people_after,identities_per_person_after,fragmentation_rate_roster_after,n_identities_after,n_collisions_suspected_after,n_collisions_detected_after,threshold_after_same_threshold,mean_jaccard_all_people_after_same_threshold,identities_per_person_after_same_threshold,fragmentation_rate_roster_after_same_threshold,n_identities_after_same_threshold,n_collisions_suspected_after_same_threshold,n_collisions_detected_after_same_threshold,n_sessions_scored,n_sessions_walked_after
+res2net,off,1,0,0.45,0.157521,5.6,0.933333,336,0,0,0.575,0.133386,6.625,1.0,371,0,0,0.45,0.15772,5.55,0.933333,333,0,0,58,76
+res2net,on,1,0,0.375,0.229748,5.016667,0.933333,301,0,0,0.5,0.145643,6.517857,1.0,365,0,0,0.375,0.233441,4.916667,0.933333,295,0,0,58,76
+res2net,off,3,0,0.525,0.198303,5.448276,0.965517,316,0,0,0.625,0.146415,6.517857,1.0,365,0,0,0.525,0.199006,5.413793,0.965517,314,0,0,58,76
+res2net,on,3,0,0.5,0.223509,5.37931,0.965517,312,0,0,0.5,0.224038,5.396552,0.965517,313,0,0,0.5,0.224038,5.396552,0.965517,313,0,0,58,76
+res2net,off,10,0,0.675,0.195798,5.789474,1.0,330,0,0,0.675,0.195489,5.807018,1.0,331,0,0,0.675,0.195489,5.807018,1.0,331,0,0,58,76
+res2net,on,10,0,0.55,0.284977,4.118644,0.847458,243,1,0,0.65,0.206997,5.603448,0.965517,325,0,0,0.55,0.289456,4.084746,0.813559,241,0,0,58,76
+res2net,off,30,0,0.675,0.296039,3.983607,0.819672,243,0,0,0.825,0.180211,6.214286,1.0,348,0,0,0.675,0.293925,4.0,0.803279,244,0,0,58,76
+res2net,on,30,0,0.675,0.307405,4.355932,0.898305,257,0,0,0.725,0.264944,5.0,0.948276,290,0,0,0.675,0.307405,4.355932,0.898305,257,0,0,58,76
+res2net,off,full,0,0.8,0.277522,4.559322,0.949153,269,0,0,0.9,0.243869,5.473684,0.982456,312,0,0,0.8,0.2775,4.559322,0.932203,269,0,0,58,76
+res2net,on,full,0,0.8,0.284752,4.627119,0.932203,273,0,0,0.825,0.275261,4.745763,0.932203,280,0,0,0.8,0.284752,4.627119,0.932203,273,0,0,58,76

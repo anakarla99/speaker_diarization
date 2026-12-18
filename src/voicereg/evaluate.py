@@ -35,7 +35,8 @@ from scipy.optimize import linear_sum_assignment
 
 from voicereg.ingest import Roster
 from voicereg.registry import Registry
-from voicereg.roles import LinkRun, SessionInput, Violation, link_sessions, professors_of
+from voicereg.roles import (LinkRun, SessionInput, Violation, link_sessions, professors_of,
+                            relinked)
 from voicereg.session import Centroid
 from voicereg.verify import AmbiguousLink
 
@@ -43,9 +44,13 @@ log = logging.getLogger(__name__)
 
 LOW_DISCRIMINABILITY = 0.5
 DEFAULT_THRESHOLDS = tuple(np.round(np.arange(0.0, 1.001, 0.025), 3).tolist())
-# One suspected merge while tuning: the person in cover_test_exclude, whose own
-# identity is suspect as soon as it is linked correctly. See suspect_collisions.
-DEFAULT_MAX_COLLISIONS = 1
+# No suspected merge is tolerated while tuning: a collision is fatal and
+# fragmentation is not, so a threshold that buys linking quality with one
+# suspected merge is not taken. The cost is known: the identity of a person in
+# cover_test_exclude becomes suspect once it is linked correctly across enough
+# modules, so budget 0 also keeps that person split. It used to be 1 for that
+# reason; the pilot10 grid at budget 1 is kept in results/pilot10/budget1/.
+DEFAULT_MAX_COLLISIONS = 0
 EVERYONE_IS_NEW = 2.0  # no cosine reaches it
 
 Signatures = dict[str, frozenset[str]]
@@ -105,11 +110,20 @@ def _without(signatures: Signatures, codes: Collection[str]) -> Signatures:
     return {p: s for p, s in signatures.items() if p not in codes}
 
 
+def uncovered_pair_counts(signatures: Signatures) -> tuple[int, int]:
+    """(pairs of people whose joint attendance fits no single one, all pairs).
+
+    The first is how many merges of two people the covering test can reveal
+    once both have been heard in all their sessions: its power.
+    """
+    pairs, cover = list(combinations(signatures.values(), 2)), set(signatures.values())
+    return sum(not any(s.issuperset(a | b) for s in cover) for a, b in pairs), len(pairs)
+
+
 def _uncovered_pairs(signatures: Signatures) -> float:
     """Share of pairs of people whose joint attendance fits no single one."""
-    pairs, cover = list(combinations(signatures.values(), 2)), set(signatures.values())
-    uncovered = sum(not any(s.issuperset(a | b) for s in cover) for a, b in pairs)
-    return uncovered / len(pairs) if pairs else 0.0
+    uncovered, pairs = uncovered_pair_counts(signatures)
+    return uncovered / pairs if pairs else 0.0
 
 
 def roster_discriminability(roster: Roster,
@@ -446,25 +460,40 @@ def threshold_sweep(history: Sequence[SessionInput], roster: Roster,
     No re-linking round: it would let the last sessions rewrite how the
     first ones were linked, and every score would contain the future.
     """
-    ids = [s.session_id for s in history]
     points = []
     with quiet_linking():
         for t in thresholds:
             run = link_sessions(history, threshold=t, use_cohort=use_cohort, relink=False,
                                 professor_counts=roster.professor_counts())
-            attendance = evaluate_by_attendance(run.registry, roster, ids)
-            fragmentation = detect_fragmentation(run.registry, roster)
-            points.append(SweepPoint(
-                threshold=float(t),
-                mean_jaccard=attendance.mean_jaccard,
-                mean_jaccard_all_people=attendance.mean_jaccard_all_people,
-                n_collisions=len(detect_collisions(run.registry, roster)),
-                n_collisions_suspected=len(suspect_collisions(run.registry, roster)),
-                n_fragmented=fragmentation.n_fragmented,
-                fragmentation_factor=fragmentation.factor,
-                n_identities=len(run.registry),
-            ))
+            points.append(_sweep_point(t, run, roster))
     return points
+
+
+def relink_sweep(run: LinkRun, roster: Roster,
+                 thresholds: Sequence[float] = DEFAULT_THRESHOLDS) -> list[SweepPoint]:
+    """Score one re-linking round of `run` at each threshold, to tune it.
+
+    As in threshold_sweep, `run` must hold tuning sessions only. Re-linking
+    itself sees similarities and inferred roles, never the roster: the
+    roster only says which threshold did best.
+    """
+    with quiet_linking():
+        return [_sweep_point(t, relinked(run, threshold=t), roster) for t in thresholds]
+
+
+def _sweep_point(threshold: float, run: LinkRun, roster: Roster) -> SweepPoint:
+    attendance = evaluate_by_attendance(run.registry, roster, [r.session_id for r in run.records])
+    fragmentation = detect_fragmentation(run.registry, roster)
+    return SweepPoint(
+        threshold=float(threshold),
+        mean_jaccard=attendance.mean_jaccard,
+        mean_jaccard_all_people=attendance.mean_jaccard_all_people,
+        n_collisions=len(detect_collisions(run.registry, roster)),
+        n_collisions_suspected=len(suspect_collisions(run.registry, roster)),
+        n_fragmented=fragmentation.n_fragmented,
+        fragmentation_factor=fragmentation.factor,
+        n_identities=len(run.registry),
+    )
 
 
 def choose_threshold(points: Sequence[SweepPoint], max_collisions: int = DEFAULT_MAX_COLLISIONS) -> float:
@@ -472,13 +501,27 @@ def choose_threshold(points: Sequence[SweepPoint], max_collisions: int = DEFAULT
     within `max_collisions`.
 
     If the roster excludes somebody from the covering test, linking that
-    person correctly may use up one unit of the budget.
+    person correctly may use up one unit of the budget: at the default of 0,
+    a threshold that does so does not qualify.
 
     Collisions are unrecoverable and fragmentation is not, so a threshold
     qualifies only if it and every higher one have at most `max_collisions`;
     a lucky zero in the middle of a bad region does not count. Equal scores
     go to the higher threshold, as merges within a module are never suspected.
     """
+    return max(_within_budget(points, max_collisions),
+               key=lambda p: (p.mean_jaccard_all_people, p.threshold)).threshold
+
+
+def choose_most_merging(points: Sequence[SweepPoint], max_collisions: int = DEFAULT_MAX_COLLISIONS) -> float:
+    """The other end of the trade: the fewest identities the same budget
+    allows, whatever that does to Jaccard. Equal counts go to the higher
+    threshold. For re-linking only, see relink_sweep."""
+    return min(_within_budget(points, max_collisions),
+               key=lambda p: (p.n_identities, -p.threshold)).threshold
+
+
+def _within_budget(points: Sequence[SweepPoint], max_collisions: int) -> list[SweepPoint]:
     safe: list[SweepPoint] = []
     for p in sorted(points, key=lambda p: -p.threshold):
         if p.n_collisions_suspected > max_collisions:
@@ -486,7 +529,7 @@ def choose_threshold(points: Sequence[SweepPoint], max_collisions: int = DEFAULT
         safe.append(p)
     if not safe:
         raise ValueError("collisions never drop to the allowed level; sweep higher thresholds")
-    return max(safe, key=lambda p: (p.mean_jaccard_all_people, p.threshold)).threshold
+    return safe
 
 
 # --------------------------------------------------------------------------

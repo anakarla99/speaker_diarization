@@ -4,6 +4,8 @@ results/cache/
 *.npz
 # Recordings, rosters, downloaded models, the voice registry
 /data/
+# The live demo's registry and its pairing with roster codes (scripts/save_registry.py)
+results/live/
 references/
 # Who speaks when: codes only, but it contains talk-time
 labels/

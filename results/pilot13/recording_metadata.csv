@@ -1,0 +1,14 @@
+module,n_files,container,audio_codec,audio_profile,audio_sample_rate,audio_channels,video_codec,video_profile,video_fps,video_encoder_tag,audio_kbps_median,n_video_sizes,mean_db_median
+M10_DS410,13,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,69.2,4,-28.4
+M11_CS411,15,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,69.5,2,-29.5
+M12_DS412,20,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,69.2,6,-23.1
+M13_DS413,15,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,74.4,7,-22.9
+M14_DS314,15,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,74.6,7,-22.3
+M1_IW201,8,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,76.3,2,-22.9
+M2_CS202,8,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,71.1,1,-24.8
+M2_MATH402,14,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,56.6,5,-87.3
+M3_CS203,15,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,70.3,3,-22.8
+M3_DS403,12,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,75.4,8,-30.3
+M4_DS404,14,isom|mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,74.9,2,-28.0
+M5_DS405,10,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,59.1,2,-24.2
+M5_PM405,11,mp42,aac,LC,48000,2,h264,High,25/1,AVC Coding,77.0,9,-21.4

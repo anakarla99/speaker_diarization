@@ -335,7 +335,11 @@ def _parse_exclusions(codes: object) -> frozenset[str]:
 
 def load_roster(path: Path, sessions_yaml: Path | None = None) -> Roster:
     """Read roster.yaml, plus the session -> module map from sessions.yaml.
-    A professor may appear in one module only.
+    A professor may teach several modules (P001 teaches M10_DS410 and
+    M2_CS202). Roster.module_of() then has no single answer and raises.
+    The linking pipeline still assumes one module per professor (see
+    roles.record_session), so such a professor fragments; the roster
+    records the truth regardless.
 
     `sessions_yaml` defaults to sessions.yaml next to the roster.
 
@@ -366,11 +370,6 @@ def load_roster(path: Path, sessions_yaml: Path | None = None) -> Roster:
     unknown = roster.cover_test_exclude - {p for m in roster.modules for p in roster.people_in(m)}
     if unknown:
         raise ValueError(f"{path.name}: cover_test_exclude has {sorted(unknown)}, not in any module")
-    for professor in sorted({p for m in roster.modules.values() for p in m.professors}):
-        try:
-            roster.module_of(professor)
-        except AssertionError as exc:
-            raise ValueError(f"{path.name}: {exc}") from None
     return roster
 
 

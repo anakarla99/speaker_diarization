@@ -17,6 +17,7 @@ from voicereg.evaluate import (
     SweepPoint,
     ambiguous_links,
     baseline_run,
+    choose_most_merging,
     choose_threshold,
     cohort_ablation,
     detect_collisions,
@@ -160,10 +161,11 @@ def test_the_budget_follows_the_suspected_count():
     low, high = threshold_sweep(history(roster), roster, [0.0, 0.99])
     assert low.n_collisions == high.n_collisions == 0
     assert low.n_collisions_suspected == 1 and high.n_collisions_suspected == 0
-    # Linking is perfect at `low`: the one suspect is S009. That is why the default is 1.
+    # Linking is perfect at `low`: the one suspect is S009 itself. A budget of 1
+    # would take it; the default of 0 does not. That is the accepted cost of 0.
     assert low.mean_jaccard_all_people == 1
-    assert choose_threshold([low, high], max_collisions=0) == 0.99
-    assert choose_threshold([low, high]) == 0.0
+    assert choose_threshold([low, high], max_collisions=1) == 0.0
+    assert choose_threshold([low, high]) == 0.99
 
 
 def test_planted_fragmentation_is_found():
@@ -315,6 +317,14 @@ def test_sweep_endpoints_and_operating_point():
     assert mid.mean_jaccard == 1 and high.n_identities == 30
     assert high.fragmentation_factor > mid.fragmentation_factor == 1
     assert choose_threshold(points) == 0.5
+
+
+def test_most_merging_takes_the_fewest_identities_within_the_budget():
+    def p(t, n_identities, suspected):
+        return SweepPoint(t, 0.5, 0.5, 0, suspected, 0, 1.0, n_identities)
+    points = [p(0.5, 4, 3), p(0.6, 6, 1), p(0.7, 6, 1), p(0.8, 9, 0)]
+    assert choose_most_merging(points, 1) == 0.7  # 0.5 is over budget; the tie goes up
+    assert choose_most_merging(points, 0) == 0.8 and choose_most_merging(points, 3) == 0.5
 
 
 def point(t: float, jaccard: float, collisions: int) -> SweepPoint:

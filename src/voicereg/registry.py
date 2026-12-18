@@ -15,7 +15,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Iterator, Literal, get_args
+from typing import Iterable, Iterator, Literal, Mapping, get_args
 
 import numpy as np
 
@@ -128,6 +128,23 @@ class Registry:
             if survivor == code_b:
                 self.merged_into[retired] = code_a
         self.merged_into[code_b] = code_a
+
+    def scoring_view(self, session_modules: Mapping[str, str]) -> Registry:
+        """What was heard in these sessions only, to score a subset of a walk.
+
+        `session_modules` maps each kept session to its module. Identities
+        heard in none of them are left out; the rest keep their code and
+        role, with only these sessions and their modules. The view has NO
+        CENTROIDS, so nothing can be matched against it.
+        """
+        view = Registry()
+        for i in self:
+            kept = [s for s in i.sessions_seen if s in session_modules]
+            if kept:
+                view._identities[i.code] = Identity(i.code, i.role, [], kept,
+                                                    {session_modules[s] for s in kept})
+        view.merged_into = dict(self.merged_into)
+        return view
 
     def _next_code(self, role: Role) -> str:
         prefix = PREFIX[role]

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import math
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from typing import Mapping, Sequence
 
@@ -328,6 +329,17 @@ def link_sessions(sessions: Sequence[SessionInput], *, threshold: float, use_coh
     if relink:
         relink_history(registry, records, threshold=threshold)
     return LinkRun(registry, tuple(records))
+
+
+def relinked(run: LinkRun, *, threshold: float) -> LinkRun:
+    """`run` after ONE relink_history() round on a copy of its registry.
+
+    Registry maintenance for after the walk; `run` itself is not changed.
+    No voice is re-matched, as that only reports and moves nothing.
+    """
+    registry = deepcopy(run.registry)
+    relink_history(registry, (), threshold=threshold)
+    return LinkRun(registry, run.records)
 
 
 def _names(ids: set[str]) -> str:
